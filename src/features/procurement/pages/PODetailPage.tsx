@@ -18,8 +18,11 @@ import {
 } from 'lucide-react';
 import { PurchaseStatusBadge } from '../components/PurchaseStatusBadge';
 import { PurchasePrintModal } from '../components/PurchasePrintModal';
+import { statusLabel, useP, usePLang } from '../i18n';
 
 export const PODetailPage: React.FC = () => {
+  const t = useP();
+  const lang = usePLang();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
@@ -110,7 +113,7 @@ export const PODetailPage: React.FC = () => {
       await api.post(`/v2/procurement/orders/${id}/submit`);
       await fetchPO();
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to submit PO');
+      alert(err.response?.data?.message || t('Failed to submit PO'));
     } finally {
       setActionLoading(false);
     }
@@ -121,14 +124,17 @@ export const PODetailPage: React.FC = () => {
     try {
       setActionLoading(true);
       const endpoint = approvalModal.action === 'approve' ? 'approve' : 'reject';
+      // The API stores the remark in `comments`; `notes` is accepted for
+      // backwards compatibility but ignored.
       await api.post(`/v2/procurement/orders/${id}/${endpoint}`, {
+        comments: approvalNotes,
         notes: approvalNotes,
       });
       setApprovalModal({ open: false, action: null });
       setApprovalNotes('');
       await fetchPO();
     } catch (err: any) {
-      alert(err.response?.data?.message || `Failed to ${approvalModal.action} PO`);
+      alert(err.response?.data?.message || t(approvalModal.action === 'approve' ? 'Failed to approve PO' : 'Failed to reject PO'));
     } finally {
       setActionLoading(false);
     }
@@ -140,7 +146,7 @@ export const PODetailPage: React.FC = () => {
       await api.post(`/v2/procurement/orders/${id}/send`);
       await fetchPO();
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to mark PO as sent');
+      alert(err.response?.data?.message || t('Failed to mark PO as sent'));
     } finally {
       setActionLoading(false);
     }
@@ -149,7 +155,7 @@ export const PODetailPage: React.FC = () => {
   const handleRevisePO = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!revisionReason.trim()) {
-      alert('Revision reason is required');
+      alert(t('Revision reason is required'));
       return;
     }
 
@@ -163,7 +169,7 @@ export const PODetailPage: React.FC = () => {
       setRevisionReason('');
       await fetchPO();
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to revise PO');
+      alert(err.response?.data?.message || t('Failed to revise PO'));
     } finally {
       setActionLoading(false);
     }
@@ -174,19 +180,20 @@ export const PODetailPage: React.FC = () => {
     const linesToReceive = grnLines
       .filter((l) => Number(l.receivedQuantity) > 0)
       .map((l) => ({
-        productId: l.productId,
+        productId: (l.productId as any)?._id || l.productId,
         quantity: Number(l.receivedQuantity),
+        receivedQuantity: Number(l.receivedQuantity),
       }));
 
     if (linesToReceive.length === 0) {
-      alert('Please specify at least one item quantity to receive');
+      alert(t('Please specify at least one item quantity to receive'));
       return;
     }
 
     try {
       setActionLoading(true);
       const res = await api.post('/v2/procurement/receipts', {
-        poId: id,
+        purchaseOrderId: id,
         warehouse: grnWarehouse,
         deliveryNoteNumber: grnDeliveryNote,
         remarks: grnRemarks,
@@ -195,10 +202,10 @@ export const PODetailPage: React.FC = () => {
       if (res.data.success) {
         setIsGRNModalOpen(false);
         await fetchPO();
-        alert(`Goods Receipt Note ${res.data.data.grnNumber} created successfully! Stock updated.`);
+        alert(t('Goods Receipt Note {number} created successfully! Stock updated.', { number: res.data.data.grnNumber }));
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to record goods receipt');
+      alert(err.response?.data?.message || t('Failed to record goods receipt'));
     } finally {
       setActionLoading(false);
     }
@@ -209,18 +216,18 @@ export const PODetailPage: React.FC = () => {
     try {
       setActionLoading(true);
       const res = await api.post('/v2/procurement/bills', {
-        poId: id,
-        invoiceNumber: billInvoiceNumber || undefined,
+        purchaseOrderId: id,
+        vendorInvoiceNumber: billInvoiceNumber || undefined,
         dueDate: billDueDate || undefined,
         notes: billNotes,
       });
       if (res.data.success) {
         setIsBillModalOpen(false);
         await fetchPO();
-        alert(`Supplier Bill ${res.data.data.billNumber} created successfully!`);
+        alert(t('Supplier Bill {number} created successfully!', { number: res.data.data.billNumber }));
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to generate supplier bill');
+      alert(err.response?.data?.message || t('Failed to generate supplier bill'));
     } finally {
       setActionLoading(false);
     }
@@ -237,12 +244,12 @@ export const PODetailPage: React.FC = () => {
   if (!po) {
     return (
       <div className="p-8 text-center text-slate-500">
-        <p>Purchase Order not found.</p>
+        <p>{t('Purchase Order not found.')}</p>
         <button
           onClick={() => navigate('/purchase/orders')}
           className="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm"
         >
-          Back to Purchase Orders
+          {t('Back to Purchase Orders')}
         </button>
       </div>
     );
@@ -275,12 +282,12 @@ export const PODetailPage: React.FC = () => {
               <PurchaseStatusBadge status={po.status} />
               {po.revisionNumber > 0 && (
                 <span className="px-2 py-0.5 rounded text-xs font-semibold bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300">
-                  Rev {po.revisionNumber}
+                  {t('Rev {n}', { n: po.revisionNumber })}
                 </span>
               )}
             </div>
             <p className="text-xs text-slate-500 dark:text-navy-400 mt-1">
-              Created on {new Date(po.createdAt).toLocaleDateString()} by {po.buyerId?.fullName || 'Purchaser'}
+              {t('Created on')} {new Date(po.createdAt).toLocaleDateString()} {t('by')} {po.buyerId?.fullName || [po.buyerId?.firstName, po.buyerId?.lastName].filter(Boolean).join(' ') || 'Purchaser'}
             </p>
           </div>
         </div>
@@ -292,7 +299,7 @@ export const PODetailPage: React.FC = () => {
             className="inline-flex items-center gap-2 px-3 py-2 border border-slate-300 dark:border-navy-700 text-slate-700 dark:text-navy-200 rounded-lg text-sm font-medium hover:bg-slate-50 dark:hover:bg-navy-800 transition"
           >
             <Printer className="w-4 h-4" />
-            Print / PDF
+            {t('Print / PDF')}
           </button>
 
           {po.status === 'DRAFT' && (
@@ -302,7 +309,7 @@ export const PODetailPage: React.FC = () => {
               className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium transition shadow-sm disabled:opacity-50"
             >
               <Send className="w-4 h-4" />
-              Submit for Approval
+              {t('Submit for Approval')}
             </button>
           )}
 
@@ -314,7 +321,7 @@ export const PODetailPage: React.FC = () => {
                 className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium transition shadow-sm disabled:opacity-50"
               >
                 <CheckCircle className="w-4 h-4" />
-                Approve PO
+                {t('Approve PO')}
               </button>
               <button
                 onClick={() => setApprovalModal({ open: true, action: 'reject' })}
@@ -322,7 +329,7 @@ export const PODetailPage: React.FC = () => {
                 className="inline-flex items-center gap-2 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-sm font-medium transition shadow-sm disabled:opacity-50"
               >
                 <XCircle className="w-4 h-4" />
-                Reject
+                {t('Reject')}
               </button>
             </>
           )}
@@ -334,7 +341,7 @@ export const PODetailPage: React.FC = () => {
               className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition shadow-sm disabled:opacity-50"
             >
               <Send className="w-4 h-4" />
-              Mark Sent to Vendor
+              {t('Mark Sent to Vendor')}
             </button>
           )}
 
@@ -346,7 +353,7 @@ export const PODetailPage: React.FC = () => {
                 className="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-medium transition shadow-sm"
               >
                 <PackageCheck className="w-4 h-4" />
-                Receive Goods (GRN)
+                {t('Receive Goods (GRN)')}
               </button>
               <button
                 onClick={() => setIsBillModalOpen(true)}
@@ -354,7 +361,7 @@ export const PODetailPage: React.FC = () => {
                 className="inline-flex items-center gap-2 px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-medium transition shadow-sm"
               >
                 <Receipt className="w-4 h-4" />
-                Create Bill
+                {t('Create Bill')}
               </button>
             </>
           )}
@@ -365,7 +372,7 @@ export const PODetailPage: React.FC = () => {
               className="inline-flex items-center gap-2 px-3 py-2 border border-purple-300 text-purple-700 dark:border-purple-800 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/30 rounded-lg text-sm font-medium transition"
             >
               <Edit className="w-4 h-4" />
-              Revise PO
+              {t('Revise PO')}
             </button>
           )}
         </div>
@@ -376,10 +383,14 @@ export const PODetailPage: React.FC = () => {
         <div className="flex justify-between items-center text-sm mb-2">
           <span className="font-semibold text-slate-800 dark:text-white flex items-center gap-2">
             <PackageCheck className="w-4 h-4 text-teal-600" />
-            Receipt & Fulfillment Progress
+            {t('Receipt & Fulfillment Progress')}
           </span>
           <span className="text-xs text-slate-500 dark:text-navy-400">
-            {totalReceivedQty} of {totalOrderedQty} items received ({receiptProgress}%)
+            {t('{received} of {ordered} items received ({percent}%)', {
+              received: totalReceivedQty,
+              ordered: totalOrderedQty,
+              percent: receiptProgress,
+            })}
           </span>
         </div>
         <div className="w-full bg-slate-100 dark:bg-navy-900 rounded-full h-2.5 overflow-hidden">
@@ -402,26 +413,26 @@ export const PODetailPage: React.FC = () => {
         <div className="bg-white dark:bg-navy-800 p-5 rounded-xl border border-slate-200 dark:border-navy-700 shadow-sm">
           <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 mb-3 font-semibold text-sm">
             <Building className="w-4 h-4" />
-            Supplier Details
+            {t('Supplier Details')}
           </div>
           <div className="text-sm space-y-1.5">
             <p className="font-bold text-slate-900 dark:text-white text-base">
               {supplier?.name}
             </p>
             <p className="text-xs text-slate-500 dark:text-navy-400">
-              Code: <span className="font-mono">{supplier?.code || 'N/A'}</span>
+              {t('Code:')} <span className="font-mono">{supplier?.code || 'N/A'}</span>
             </p>
             <p className="text-xs text-slate-500 dark:text-navy-400">
-              TIN: {supplier?.tinNumber || 'N/A'}
+              {t('TIN:')} {supplier?.tin || supplier?.tinNumber || 'N/A'}
             </p>
             <p className="text-xs text-slate-500 dark:text-navy-400">
-              Email: {supplier?.email || 'N/A'}
+              {t('Email:')} {supplier?.email || 'N/A'}
             </p>
             <p className="text-xs text-slate-500 dark:text-navy-400">
-              Phone: {supplier?.phone || 'N/A'}
+              {t('Phone:')} {supplier?.phone || 'N/A'}
             </p>
             <p className="text-xs text-slate-500 dark:text-navy-400">
-              Address: {supplier?.address?.city}, {supplier?.address?.country}
+              {t('Address:')} {supplier?.address?.city || supplier?.address || 'N/A'}{supplier?.address?.country ? `, ${supplier.address.country}` : ''}
             </p>
           </div>
         </div>
@@ -430,25 +441,25 @@ export const PODetailPage: React.FC = () => {
         <div className="bg-white dark:bg-navy-800 p-5 rounded-xl border border-slate-200 dark:border-navy-700 shadow-sm">
           <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 mb-3 font-semibold text-sm">
             <Calendar className="w-4 h-4" />
-            Terms & Logistics
+            {t('Terms & Logistics')}
           </div>
           <div className="text-sm space-y-2">
             <div>
-              <span className="text-xs text-slate-500 dark:text-navy-400 block">Department</span>
+              <span className="text-xs text-slate-500 dark:text-navy-400 block">{t('Department')}</span>
               <span className="font-medium text-slate-800 dark:text-navy-200">{po.department || 'General'}</span>
             </div>
             <div>
-              <span className="text-xs text-slate-500 dark:text-navy-400 block">Warehouse</span>
+              <span className="text-xs text-slate-500 dark:text-navy-400 block">{t('Warehouse')}</span>
               <span className="font-medium text-slate-800 dark:text-navy-200">{po.warehouse || 'Default'}</span>
             </div>
             <div>
-              <span className="text-xs text-slate-500 dark:text-navy-400 block">Expected Delivery</span>
+              <span className="text-xs text-slate-500 dark:text-navy-400 block">{t('Expected Delivery')}</span>
               <span className="font-medium text-slate-800 dark:text-navy-200">
-                {po.expectedDeliveryDate ? new Date(po.expectedDeliveryDate).toLocaleDateString() : 'Immediate'}
+                {po.expectedDeliveryDate ? new Date(po.expectedDeliveryDate).toLocaleDateString() : t('Immediate')}
               </span>
             </div>
             <div>
-              <span className="text-xs text-slate-500 dark:text-navy-400 block">Payment Terms</span>
+              <span className="text-xs text-slate-500 dark:text-navy-400 block">{t('Payment Terms')}</span>
               <span className="font-medium text-slate-800 dark:text-navy-200">{po.paymentTerms || 'NET_30'}</span>
             </div>
           </div>
@@ -459,39 +470,39 @@ export const PODetailPage: React.FC = () => {
           <div>
             <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 mb-3 font-semibold text-sm">
               <FileText className="w-4 h-4" />
-              Financial Total
+              {t('Financial Total')}
             </div>
             <div className="space-y-1.5 text-xs text-slate-600 dark:text-navy-300">
               <div className="flex justify-between">
-                <span>Subtotal:</span>
+                <span>{t('Subtotal:')}</span>
                 <span className="font-mono font-medium">{po.subtotal?.toLocaleString()} {po.currency}</span>
               </div>
               <div className="flex justify-between">
-                <span>Discount:</span>
-                <span className="font-mono font-medium text-rose-500">-{po.discountAmount?.toLocaleString()} {po.currency}</span>
+                <span>{t('Discount:')}</span>
+                <span className="font-mono font-medium text-rose-500">-{(po.discountAmount ?? po.totalDiscount)?.toLocaleString()} {po.currency}</span>
               </div>
               <div className="flex justify-between">
-                <span>Tax:</span>
-                <span className="font-mono font-medium">+{po.taxAmount?.toLocaleString()} {po.currency}</span>
+                <span>{t('Tax:')}</span>
+                <span className="font-mono font-medium">+{(po.taxAmount ?? po.totalTax)?.toLocaleString()} {po.currency}</span>
               </div>
             </div>
           </div>
 
           <div className="pt-3 border-t border-slate-200 dark:border-navy-700">
             <div className="flex justify-between items-baseline">
-              <span className="text-sm font-bold text-slate-900 dark:text-white">Total Amount:</span>
+              <span className="text-sm font-bold text-slate-900 dark:text-white">{t('Total Amount:')}</span>
               <span className="text-2xl font-bold font-mono text-indigo-600 dark:text-indigo-400">
-                {po.totalAmount?.toLocaleString()} {po.currency}
+                {(po.totalAmount ?? po.grandTotal)?.toLocaleString()} {po.currency}
               </span>
             </div>
             {po.rfqId && (
               <p className="text-[11px] text-slate-400 mt-2">
-                Derived from RFQ:{' '}
+                {t('Derived from RFQ:')}{' '}
                 <button
                   onClick={() => navigate(`/purchase/rfqs/${po.rfqId._id || po.rfqId}`)}
                   className="text-indigo-500 hover:underline"
                 >
-                  {po.rfqId.rfqNumber || 'View RFQ'}
+                  {po.rfqId.rfqNumber || t('View RFQ')}
                 </button>
               </p>
             )}
@@ -503,7 +514,7 @@ export const PODetailPage: React.FC = () => {
       <div className="bg-white dark:bg-navy-800 rounded-xl border border-slate-200 dark:border-navy-700 shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 dark:border-navy-700">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-            Order Line Items ({po.lines?.length || 0})
+            {t('Order Line Items ({n})', { n: po.lines?.length || 0 })}
           </h2>
         </div>
 
@@ -512,14 +523,14 @@ export const PODetailPage: React.FC = () => {
             <thead className="bg-slate-50 dark:bg-navy-900/50 text-slate-500 dark:text-navy-300 uppercase text-xs border-b border-slate-200 dark:border-navy-700">
               <tr>
                 <th className="px-6 py-3">#</th>
-                <th className="px-6 py-3">Product / Description</th>
-                <th className="px-6 py-3 text-right">Qty Ordered</th>
-                <th className="px-6 py-3 text-right">Qty Received</th>
-                <th className="px-6 py-3 text-right">Qty Remaining</th>
-                <th className="px-6 py-3">UOM</th>
-                <th className="px-6 py-3 text-right">Unit Price</th>
-                <th className="px-6 py-3 text-right">Tax (%)</th>
-                <th className="px-6 py-3 text-right">Subtotal</th>
+                <th className="px-6 py-3">{t('Product / Description')}</th>
+                <th className="px-6 py-3 text-right">{t('Qty Ordered')}</th>
+                <th className="px-6 py-3 text-right">{t('Qty Received')}</th>
+                <th className="px-6 py-3 text-right">{t('Qty Remaining')}</th>
+                <th className="px-6 py-3">{t('UOM')}</th>
+                <th className="px-6 py-3 text-right">{t('Unit Price')}</th>
+                <th className="px-6 py-3 text-right">{t('Tax (%)')}</th>
+                <th className="px-6 py-3 text-right">{t('Subtotal')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-navy-700">
@@ -533,7 +544,7 @@ export const PODetailPage: React.FC = () => {
                         {line.productId?.name || line.description}
                       </div>
                       <div className="text-xs text-slate-500 dark:text-navy-400">
-                        SKU: {line.productId?.sku || 'N/A'} {line.description && line.description !== line.productId?.name && `| ${line.description}`}
+                        {t('SKU:')} {line.productId?.sku || 'N/A'} {line.description && line.description !== line.productId?.name && `| ${line.description}`}
                       </div>
                     </td>
                     <td className="px-6 py-4 text-right font-medium text-slate-800 dark:text-white">
@@ -569,7 +580,7 @@ export const PODetailPage: React.FC = () => {
         <div className="bg-white dark:bg-navy-800 p-5 rounded-xl border border-slate-200 dark:border-navy-700 shadow-sm">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
             <CheckCircle className="w-4 h-4 text-indigo-600" />
-            Approval History ({po.approvalHistory?.length || 0})
+            {t('Approval History ({n})', { n: po.approvalHistory?.length || 0 })}
           </h3>
           {po.approvalHistory?.length > 0 ? (
             <div className="space-y-3">
@@ -577,27 +588,27 @@ export const PODetailPage: React.FC = () => {
                 <div key={idx} className="p-3 bg-slate-50 dark:bg-navy-900 rounded-lg text-xs flex justify-between items-start">
                   <div>
                     <div className="font-semibold text-slate-800 dark:text-white">
-                      {app.approverRole || 'Approver'}: {app.approverId?.fullName || 'Manager'}
+                      {t(app.approverRole || app.role || 'Approver')}: {app.approverId?.fullName || app.userName || t('Manager')}
                     </div>
-                    {app.notes && <p className="text-slate-500 mt-1 italic">"{app.notes}"</p>}
+                    {(app.notes || app.comments) && <p className="text-slate-500 mt-1 italic">"{app.notes || app.comments}"</p>}
                     <span className="text-[10px] text-slate-400 mt-1 block">
                       {new Date(app.timestamp).toLocaleString()}
                     </span>
                   </div>
                   <span
                     className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                      app.status === 'APPROVED'
+                      (app.status || app.action) === 'APPROVED'
                         ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
                         : 'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
                     }`}
                   >
-                    {app.status}
+                    {statusLabel(lang, app.status || app.action)}
                   </span>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="text-xs text-slate-400 italic">No approvals recorded yet.</p>
+            <p className="text-xs text-slate-400 italic">{t('No approvals recorded yet.')}</p>
           )}
         </div>
 
@@ -605,7 +616,7 @@ export const PODetailPage: React.FC = () => {
         <div className="bg-white dark:bg-navy-800 p-5 rounded-xl border border-slate-200 dark:border-navy-700 shadow-sm">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
             <History className="w-4 h-4 text-purple-600" />
-            Revision Audit Trail ({po.revisions?.length || 0})
+            {t('Revision Audit Trail ({n})', { n: po.revisions?.length || 0 })}
           </h3>
           {po.revisions?.length > 0 ? (
             <div className="space-y-3 max-h-64 overflow-y-auto">
@@ -613,21 +624,21 @@ export const PODetailPage: React.FC = () => {
                 <div key={idx} className="p-3 bg-slate-50 dark:bg-navy-900 rounded-lg text-xs">
                   <div className="flex justify-between items-center mb-1">
                     <span className="font-bold text-purple-700 dark:text-purple-300">
-                      Revision {rev.revisionNumber}
+                      {t('Revision {n}', { n: rev.revisionNumber })}
                     </span>
                     <span className="text-[10px] text-slate-400 font-mono">
                       {new Date(rev.revisedAt).toLocaleString()}
                     </span>
                   </div>
-                  <p className="text-slate-700 dark:text-navy-200 font-medium">Reason: {rev.reason}</p>
+                  <p className="text-slate-700 dark:text-navy-200 font-medium">{t('Reason:')} {rev.reason}</p>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    Value before revision: {rev.totalAmount?.toLocaleString()} {po.currency} ({rev.lines?.length} items)
+                    {t('Value before revision:')} {rev.totalAmount?.toLocaleString()} {po.currency} ({t('{n} items', { n: rev.lines?.length })})
                   </p>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="text-xs text-slate-400 italic">This is the original order (Revision 0).</p>
+            <p className="text-xs text-slate-400 italic">{t('This is the original order (Revision 0).')}</p>
           )}
         </div>
       </div>
@@ -637,21 +648,21 @@ export const PODetailPage: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <div className="bg-white dark:bg-navy-800 rounded-xl shadow-xl max-w-md w-full p-6 border border-slate-200 dark:border-navy-700">
             <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">
-              {approvalModal.action === 'approve' ? 'Approve Purchase Order' : 'Reject Purchase Order'}
+              {approvalModal.action === 'approve' ? t('Approve Purchase Order') : t('Reject Purchase Order')}
             </h3>
             <p className="text-xs text-slate-500 mb-4">
               {approvalModal.action === 'approve'
-                ? 'Confirming approval authorizes the procurement team to issue this order to the vendor.'
-                : 'Rejecting this purchase order will prevent it from being sent or fulfilled.'}
+                ? t('Confirming approval authorizes the procurement team to issue this order to the vendor.')
+                : t('Rejecting this purchase order will prevent it from being sent or fulfilled.')}
             </p>
             <div className="mb-4">
               <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                Approval Remarks / Comments (Optional)
+                {t('Approval Remarks / Comments (Optional)')}
               </label>
               <textarea
                 value={approvalNotes}
                 onChange={(e) => setApprovalNotes(e.target.value)}
-                placeholder="Enter notes for audit trail..."
+                placeholder={t('Enter notes for audit trail...')}
                 rows={3}
                 className="w-full px-3 py-2 text-xs border border-slate-300 dark:border-navy-600 rounded-lg bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
               />
@@ -662,7 +673,7 @@ export const PODetailPage: React.FC = () => {
                 onClick={() => setApprovalModal({ open: false, action: null })}
                 className="px-4 py-2 text-xs font-medium border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50"
               >
-                Cancel
+                {t('Cancel')}
               </button>
               <button
                 type="button"
@@ -672,7 +683,7 @@ export const PODetailPage: React.FC = () => {
                   approvalModal.action === 'approve' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
                 }`}
               >
-                Confirm {approvalModal.action === 'approve' ? 'Approval' : 'Rejection'}
+                {approvalModal.action === 'approve' ? t('Confirm Approval') : t('Confirm Rejection')}
               </button>
             </div>
           </div>
@@ -685,7 +696,7 @@ export const PODetailPage: React.FC = () => {
           <div className="bg-white dark:bg-navy-800 rounded-xl shadow-xl max-w-3xl w-full p-6 border border-slate-200 dark:border-navy-700 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                Revise Purchase Order {po.poNumber}
+                {t('Revise Purchase Order {number}', { number: po.poNumber })}
               </h3>
               <button onClick={() => setIsRevisionModalOpen(false)}>
                 <X className="w-5 h-5 text-slate-400" />
@@ -694,12 +705,12 @@ export const PODetailPage: React.FC = () => {
             <form onSubmit={handleRevisePO} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                  Revision Reason (Required) *
+                  {t('Revision Reason (Required) *')}
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g., Supplier negotiated unit price reduction from ETB 1000 to ETB 920"
+                  placeholder={t('e.g., Supplier negotiated unit price reduction from ETB 1000 to ETB 920')}
                   value={revisionReason}
                   onChange={(e) => setRevisionReason(e.target.value)}
                   className="w-full px-3 py-2 text-xs border border-slate-300 dark:border-navy-600 rounded-lg bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
@@ -708,17 +719,17 @@ export const PODetailPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-2">
-                  Line Items (Adjust Quantities or Prices)
+                  {t('Line Items (Adjust Quantities or Prices)')}
                 </label>
                 <div className="space-y-3">
                   {revisionLines.map((line, idx) => (
                     <div key={idx} className="p-3 border border-slate-200 dark:border-navy-700 rounded-lg grid grid-cols-12 gap-2 items-center text-xs">
                       <div className="col-span-5">
                         <span className="font-semibold text-slate-800 dark:text-white block truncate">{line.description}</span>
-                        <span className="text-[11px] text-slate-400">UOM: {line.uom}</span>
+                        <span className="text-[11px] text-slate-400">{t('UOM')}: {line.uom}</span>
                       </div>
                       <div className="col-span-3">
-                        <label className="block text-[10px] text-slate-400">Quantity</label>
+                        <label className="block text-[10px] text-slate-400">{t('Quantity')}</label>
                         <input
                           type="number"
                           min="0.01"
@@ -733,7 +744,7 @@ export const PODetailPage: React.FC = () => {
                         />
                       </div>
                       <div className="col-span-4">
-                        <label className="block text-[10px] text-slate-400">Unit Price ({po.currency})</label>
+                        <label className="block text-[10px] text-slate-400">{t('Unit Price')} ({po.currency})</label>
                         <input
                           type="number"
                           min="0"
@@ -758,14 +769,14 @@ export const PODetailPage: React.FC = () => {
                   onClick={() => setIsRevisionModalOpen(false)}
                   className="px-4 py-2 text-xs font-medium border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50"
                 >
-                  Cancel
+                  {t('Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={actionLoading}
                   className="px-4 py-2 text-xs font-medium bg-purple-600 hover:bg-purple-700 text-white rounded-lg shadow-sm"
                 >
-                  Save Revision (Rev {po.revisionNumber + 1})
+                  {t('Save Revision (Rev {n})', { n: po.revisionNumber + 1 })}
                 </button>
               </div>
             </form>
@@ -780,7 +791,7 @@ export const PODetailPage: React.FC = () => {
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <PackageCheck className="w-5 h-5 text-teal-600" />
-                Record Goods Receipt (GRN)
+                {t('Record Goods Receipt (GRN)')}
               </h3>
               <button onClick={() => setIsGRNModalOpen(false)}>
                 <X className="w-5 h-5 text-slate-400" />
@@ -790,7 +801,7 @@ export const PODetailPage: React.FC = () => {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                    Receiving Warehouse *
+                    {t('Receiving Warehouse *')}
                   </label>
                   <input
                     type="text"
@@ -802,7 +813,7 @@ export const PODetailPage: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                    Delivery Note / Waybill #
+                    {t('Delivery Note / Waybill #')}
                   </label>
                   <input
                     type="text"
@@ -816,7 +827,7 @@ export const PODetailPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-2">
-                  Items to Receive (Enter quantity received in this shipment)
+                  {t('Items to Receive (Enter quantity received in this shipment)')}
                 </label>
                 <div className="space-y-3">
                   {grnLines.map((line, idx) => (
@@ -824,11 +835,15 @@ export const PODetailPage: React.FC = () => {
                       <div>
                         <div className="font-semibold text-slate-800 dark:text-white">{line.productName}</div>
                         <div className="text-[11px] text-slate-400">
-                          Ordered: {line.orderedQuantity} | Previously Received: {line.alreadyReceived} | Remaining: {line.remaining}
+                          {t('Ordered: {ordered} | Previously Received: {previous} | Remaining: {remaining}', {
+                            ordered: line.orderedQuantity,
+                            previous: line.alreadyReceived,
+                            remaining: line.remaining,
+                          })}
                         </div>
                       </div>
                       <div className="w-32">
-                        <label className="block text-[10px] text-slate-400">Receiving Qty</label>
+                        <label className="block text-[10px] text-slate-400">{t('Receiving Qty')}</label>
                         <input
                           type="number"
                           min="0"
@@ -850,13 +865,13 @@ export const PODetailPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                  Inspection Remarks / Quality Notes
+                  {t('Inspection Remarks / Quality Notes')}
                 </label>
                 <textarea
                   rows={2}
                   value={grnRemarks}
                   onChange={(e) => setGrnRemarks(e.target.value)}
-                  placeholder="Notes on packaging condition, inspection results..."
+                  placeholder={t('Notes on packaging condition, inspection results...')}
                   className="w-full px-3 py-2 text-xs border border-slate-300 dark:border-navy-600 rounded-lg bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
                 />
               </div>
@@ -867,14 +882,14 @@ export const PODetailPage: React.FC = () => {
                   onClick={() => setIsGRNModalOpen(false)}
                   className="px-4 py-2 text-xs font-medium border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50"
                 >
-                  Cancel
+                  {t('Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={actionLoading}
                   className="px-4 py-2 text-xs font-medium bg-teal-600 hover:bg-teal-700 text-white rounded-lg shadow-sm"
                 >
-                  Generate GRN & Update Inventory
+                  {t('Generate GRN & Update Inventory')}
                 </button>
               </div>
             </form>
@@ -889,7 +904,7 @@ export const PODetailPage: React.FC = () => {
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Receipt className="w-5 h-5 text-amber-600" />
-                Generate Accounts Payable Bill
+                {t('Generate Accounts Payable Bill')}
               </h3>
               <button onClick={() => setIsBillModalOpen(false)}>
                 <X className="w-5 h-5 text-slate-400" />
@@ -898,7 +913,7 @@ export const PODetailPage: React.FC = () => {
             <form onSubmit={handleCreateBill} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                  Vendor Invoice / Reference Number
+                  {t('Vendor Invoice / Reference Number')}
                 </label>
                 <input
                   type="text"
@@ -911,7 +926,7 @@ export const PODetailPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                  Payment Due Date
+                  {t('Payment Due Date')}
                 </label>
                 <input
                   type="date"
@@ -929,13 +944,13 @@ export const PODetailPage: React.FC = () => {
                   rows={2}
                   value={billNotes}
                   onChange={(e) => setBillNotes(e.target.value)}
-                  placeholder="Billing terms and references..."
+                  placeholder={t('Billing terms and references...')}
                   className="w-full px-3 py-2 text-xs border border-slate-300 dark:border-navy-600 rounded-lg bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
                 />
               </div>
 
               <div className="p-3 bg-amber-50 dark:bg-amber-950/30 rounded-lg text-xs text-amber-800 dark:text-amber-300">
-                Bill total will be initialized from PO lines: <span className="font-bold">{po.totalAmount?.toLocaleString()} {po.currency}</span>
+                {t('Bill total will be initialized from PO lines:')} <span className="font-bold">{(po.totalAmount ?? po.grandTotal)?.toLocaleString()} {po.currency}</span>
               </div>
 
               <div className="flex justify-end gap-2 pt-4 border-t border-slate-200 dark:border-navy-700">
@@ -944,14 +959,14 @@ export const PODetailPage: React.FC = () => {
                   onClick={() => setIsBillModalOpen(false)}
                   className="px-4 py-2 text-xs font-medium border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50"
                 >
-                  Cancel
+                  {t('Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={actionLoading}
                   className="px-4 py-2 text-xs font-medium bg-amber-600 hover:bg-amber-700 text-white rounded-lg shadow-sm"
                 >
-                  Create Bill
+                  {t('Create Bill')}
                 </button>
               </div>
             </form>
@@ -963,7 +978,7 @@ export const PODetailPage: React.FC = () => {
       <PurchasePrintModal
         isOpen={isPrintOpen}
         onClose={() => setIsPrintOpen(false)}
-        title="PURCHASE ORDER"
+        title={t('PURCHASE ORDER')}
         documentNumber={po.poNumber}
         documentDate={po.orderDate || po.createdAt}
         supplier={po.supplierId || { name: 'Supplier' }}
@@ -981,11 +996,11 @@ export const PODetailPage: React.FC = () => {
           subtotal: l.subtotal,
         }))}
         subtotal={po.subtotal}
-        totalDiscount={po.discountAmount}
-        totalTax={po.taxAmount}
-        grandTotal={po.totalAmount}
+        totalDiscount={po.discountAmount ?? po.totalDiscount}
+        totalTax={po.taxAmount ?? po.totalTax}
+        grandTotal={po.totalAmount ?? po.grandTotal}
         notes={po.notes}
-        terms="1. Goods subject to warehouse inspection and acceptance upon arrival.\n2. Invoice must reference this Purchase Order number."
+        terms={t('1. Goods subject to warehouse inspection and acceptance upon arrival.\n2. Invoice must reference this Purchase Order number.')}
       />
     </div>
   );

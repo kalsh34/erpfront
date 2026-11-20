@@ -11,8 +11,10 @@ import {
 } from 'lucide-react';
 import { PurchaseStatusBadge } from '../components/PurchaseStatusBadge';
 import { PurchasePrintModal } from '../components/PurchasePrintModal';
+import { useP } from '../i18n';
 
 export const SupplierBillListPage: React.FC = () => {
+  const t = useP();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [bills, setBills] = useState<any[]>([]);
@@ -66,10 +68,10 @@ export const SupplierBillListPage: React.FC = () => {
       const res = await api.post(`/v2/procurement/bills/${billId}/post`);
       if (res.data.success) {
         await fetchBills();
-        alert('Bill posted to General Ledger! Accounts Payable and Inventory accounts updated.');
+        alert(t('Bill posted to General Ledger! Accounts Payable and Inventory accounts updated.'));
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to post bill to GL');
+      alert(err.response?.data?.message || t('Failed to post bill to GL'));
     } finally {
       setActionId(null);
     }
@@ -88,7 +90,7 @@ export const SupplierBillListPage: React.FC = () => {
     e.preventDefault();
     if (!payingBill) return;
     if (paymentAmount <= 0) {
-      alert('Payment amount must be greater than zero');
+      alert(t('Payment amount must be greater than zero'));
       return;
     }
 
@@ -103,10 +105,10 @@ export const SupplierBillListPage: React.FC = () => {
       if (res.data.success) {
         setIsPaymentModalOpen(false);
         await fetchBills();
-        alert('Payment recorded successfully!');
+        alert(t('Payment recorded successfully!'));
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to record payment');
+      alert(err.response?.data?.message || t('Failed to record payment'));
     } finally {
       setPaymentLoading(false);
     }
@@ -119,10 +121,10 @@ export const SupplierBillListPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <Receipt className="w-7 h-7 text-amber-600" />
-            Supplier Invoices & Bills (AP)
+            {t('Supplier Invoices & Bills (AP)')}
           </h1>
           <p className="text-sm text-slate-500 dark:text-navy-400 mt-1">
-            Accounts Payable invoices, general ledger posting, and vendor disbursement tracking
+            {t('Accounts Payable invoices, general ledger posting, and vendor disbursement tracking')}
           </p>
         </div>
 
@@ -131,7 +133,7 @@ export const SupplierBillListPage: React.FC = () => {
           className="inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-medium transition shadow-sm"
         >
           <Receipt className="w-4 h-4" />
-          Create Bill from Purchase Order
+          {t('Create Bill from Purchase Order')}
         </button>
       </div>
 
@@ -141,7 +143,7 @@ export const SupplierBillListPage: React.FC = () => {
           <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
           <input
             type="text"
-            placeholder="Search by Bill #, PO #, Invoice #, or supplier..."
+            placeholder={t('Search by Bill #, PO #, Invoice #, or supplier...')}
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -159,18 +161,18 @@ export const SupplierBillListPage: React.FC = () => {
           }}
           className="px-3 py-2 border border-slate-200 dark:border-navy-600 rounded-lg text-sm bg-white dark:bg-navy-900 text-slate-800 dark:text-white"
         >
-          <option value="">All Statuses</option>
-          <option value="DRAFT">Draft</option>
-          <option value="POSTED">Posted (Unpaid)</option>
-          <option value="PARTIALLY_PAID">Partially Paid</option>
-          <option value="PAID">Paid in Full</option>
-          <option value="CANCELLED">Cancelled</option>
+          <option value="">{t('All Statuses')}</option>
+          <option value="DRAFT">{t('Draft')}</option>
+          <option value="POSTED">{t('Posted (Unpaid)')}</option>
+          <option value="PARTIALLY_PAID">{t('Partially Paid')}</option>
+          <option value="PAID">{t('Paid in Full')}</option>
+          <option value="CANCELLED">{t('Cancelled')}</option>
         </select>
 
         <button
           onClick={fetchBills}
           className="p-2 border border-slate-200 dark:border-navy-600 rounded-lg hover:bg-slate-50 dark:hover:bg-navy-700 text-slate-600 dark:text-navy-300"
-          title="Refresh"
+          title={t('Refresh')}
         >
           <RefreshCw className="w-4 h-4" />
         </button>
@@ -179,13 +181,13 @@ export const SupplierBillListPage: React.FC = () => {
       {/* Bills Table */}
       <div className="bg-white dark:bg-navy-800 rounded-xl border border-slate-200 dark:border-navy-700 shadow-sm overflow-hidden">
         {loading ? (
-          <div className="p-8 text-center text-slate-500">Loading supplier bills...</div>
+          <div className="p-8 text-center text-slate-500">{t('Loading supplier bills...')}</div>
         ) : bills.length === 0 ? (
           <div className="p-12 text-center text-slate-500">
             <Receipt className="w-12 h-12 mx-auto text-slate-300 mb-3" />
-            <p className="font-medium text-slate-700 dark:text-navy-200">No supplier bills found</p>
+            <p className="font-medium text-slate-700 dark:text-navy-200">{t('No supplier bills found')}</p>
             <p className="text-xs text-slate-400 mt-1">
-              Bills are generated against purchase orders to record liabilities and process vendor payments.
+              {t('Bills are generated against purchase orders to record liabilities and process vendor payments.')}
             </p>
           </div>
         ) : (
@@ -193,16 +195,16 @@ export const SupplierBillListPage: React.FC = () => {
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 dark:bg-navy-900/50 text-slate-500 dark:text-navy-300 uppercase text-xs border-b border-slate-200 dark:border-navy-700">
                 <tr>
-                  <th className="px-6 py-3">Bill #</th>
-                  <th className="px-6 py-3">Purchase Order</th>
-                  <th className="px-6 py-3">Supplier</th>
-                  <th className="px-6 py-3">Vendor Invoice #</th>
-                  <th className="px-6 py-3">Due Date</th>
-                  <th className="px-6 py-3 text-right">Total Amount</th>
-                  <th className="px-6 py-3 text-right">Paid Amount</th>
-                  <th className="px-6 py-3 text-right">Balance Due</th>
-                  <th className="px-6 py-3">Status</th>
-                  <th className="px-6 py-3 text-right">Actions</th>
+                  <th className="px-6 py-3">{t('Bill #')}</th>
+                  <th className="px-6 py-3">{t('Purchase Order')}</th>
+                  <th className="px-6 py-3">{t('Supplier')}</th>
+                  <th className="px-6 py-3">{t('Vendor Invoice #')}</th>
+                  <th className="px-6 py-3">{t('Due Date')}</th>
+                  <th className="px-6 py-3 text-right">{t('Total Amount')}</th>
+                  <th className="px-6 py-3 text-right">{t('Paid Amount')}</th>
+                  <th className="px-6 py-3 text-right">{t('Balance Due')}</th>
+                  <th className="px-6 py-3">{t('Status')}</th>
+                  <th className="px-6 py-3 text-right">{t('Actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-navy-700">
@@ -214,12 +216,15 @@ export const SupplierBillListPage: React.FC = () => {
                         {bill.billNumber}
                       </td>
                       <td className="px-6 py-4 font-mono text-xs">
-                        {bill.poId?.poNumber ? (
+                        {(bill.purchaseOrderId?.poNumber || bill.poId?.poNumber) ? (
                           <button
-                            onClick={() => navigate(`/purchase/orders/${bill.poId._id || bill.poId}`)}
+                            onClick={() => {
+                              const poRef = bill.purchaseOrderId || bill.poId;
+                              navigate(`/purchase/orders/${poRef._id || poRef}`);
+                            }}
                             className="text-indigo-600 dark:text-indigo-400 hover:underline"
                           >
-                            {bill.poId.poNumber}
+                            {(bill.purchaseOrderId || bill.poId).poNumber}
                           </button>
                         ) : (
                           'N/A'
@@ -227,14 +232,14 @@ export const SupplierBillListPage: React.FC = () => {
                       </td>
                       <td className="px-6 py-4">
                         <div className="font-medium text-slate-800 dark:text-navy-200">
-                          {bill.supplierId?.name || 'Unknown Supplier'}
+                          {bill.supplierId?.name || t('Unknown Supplier')}
                         </div>
                       </td>
                       <td className="px-6 py-4 font-mono text-xs text-slate-500">
-                        {bill.invoiceNumber || '—'}
+                        {bill.vendorInvoiceNumber || bill.invoiceNumber || '—'}
                       </td>
                       <td className="px-6 py-4 text-xs text-slate-500">
-                        {bill.dueDate ? new Date(bill.dueDate).toLocaleDateString() : 'Immediate'}
+                                                  {bill.dueDate ? new Date(bill.dueDate).toLocaleDateString() : t('Immediate')}
                       </td>
                       <td className="px-6 py-4 text-right font-mono font-bold text-slate-900 dark:text-white">
                         {bill.totalAmount?.toLocaleString()} {bill.currency}
@@ -258,7 +263,7 @@ export const SupplierBillListPage: React.FC = () => {
                               disabled={actionId === bill._id}
                               className="px-2.5 py-1 text-xs bg-indigo-600 hover:bg-indigo-700 text-white rounded font-medium disabled:opacity-50"
                             >
-                              Post GL
+                              {t('Post GL')}
                             </button>
                           )}
 
@@ -268,7 +273,7 @@ export const SupplierBillListPage: React.FC = () => {
                               className="px-2.5 py-1 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded font-medium flex items-center gap-1"
                             >
                               <CreditCard className="w-3 h-3" />
-                              Pay
+                              {t('Pay')}
                             </button>
                           )}
 
@@ -278,7 +283,7 @@ export const SupplierBillListPage: React.FC = () => {
                               setIsPrintOpen(true);
                             }}
                             className="p-1 border border-slate-200 dark:border-navy-600 rounded hover:bg-slate-100 dark:hover:bg-navy-700 text-slate-600 dark:text-navy-300"
-                            title="Print Bill"
+                            title={t('Print Bill')}
                           >
                             <Printer className="w-3.5 h-3.5" />
                           </button>
@@ -296,7 +301,11 @@ export const SupplierBillListPage: React.FC = () => {
         {total > 15 && (
           <div className="px-6 py-3 border-t border-slate-200 dark:border-navy-700 flex justify-between items-center text-xs text-slate-500">
             <span>
-              Showing {(page - 1) * 15 + 1} to {Math.min(page * 15, total)} of {total} bills
+              {t('Showing {from} to {to} of {total} bills', {
+                from: (page - 1) * 15 + 1,
+                to: Math.min(page * 15, total),
+                total,
+              })}
             </span>
             <div className="flex gap-1">
               <button
@@ -304,14 +313,14 @@ export const SupplierBillListPage: React.FC = () => {
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 className="px-3 py-1 border border-slate-200 rounded disabled:opacity-50"
               >
-                Previous
+                {t('Previous')}
               </button>
               <button
                 disabled={page * 15 >= total}
                 onClick={() => setPage((p) => p + 1)}
                 className="px-3 py-1 border border-slate-200 rounded disabled:opacity-50"
               >
-                Next
+                {t('Next')}
               </button>
             </div>
           </div>
@@ -325,7 +334,7 @@ export const SupplierBillListPage: React.FC = () => {
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <CreditCard className="w-5 h-5 text-emerald-600" />
-                Record Vendor Payment
+                {t('Record Vendor Payment')}
               </h3>
               <button onClick={() => setIsPaymentModalOpen(false)}>
                 <X className="w-5 h-5 text-slate-400" />
@@ -334,19 +343,19 @@ export const SupplierBillListPage: React.FC = () => {
             <form onSubmit={handleRecordPayment} className="space-y-4">
               <div className="p-3 bg-slate-50 dark:bg-navy-900 rounded-lg text-xs space-y-1">
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Bill Number:</span>
+                  <span className="text-slate-500">{t('Bill Number:')}</span>
                   <span className="font-mono font-bold text-amber-600">{payingBill.billNumber}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Vendor:</span>
+                  <span className="text-slate-500">{t('Vendor:')}</span>
                   <span className="font-medium text-slate-800 dark:text-navy-200">{payingBill.supplierId?.name}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Total Billed:</span>
+                  <span className="text-slate-500">{t('Total Billed:')}</span>
                   <span className="font-mono">{payingBill.totalAmount?.toLocaleString()} {payingBill.currency}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Remaining Balance:</span>
+                  <span className="text-slate-500">{t('Remaining Balance:')}</span>
                   <span className="font-mono font-bold text-rose-600">
                     {Math.max(0, payingBill.totalAmount - (payingBill.paidAmount || 0)).toLocaleString()} {payingBill.currency}
                   </span>
@@ -355,7 +364,7 @@ export const SupplierBillListPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                  Payment Amount ({payingBill.currency}) *
+                  {t('Payment Amount ({currency}) *', { currency: payingBill.currency })}
                 </label>
                 <input
                   type="number"
@@ -371,22 +380,22 @@ export const SupplierBillListPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                  Payment Method *
+                  {t('Payment Method *')}
                 </label>
                 <select
                   value={paymentMethod}
                   onChange={(e: any) => setPaymentMethod(e.target.value)}
                   className="w-full px-3 py-2 text-xs border border-slate-300 dark:border-navy-600 rounded-lg bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
                 >
-                  <option value="BANK_TRANSFER">Bank Transfer / CBE Birr / Telebirr</option>
-                  <option value="CHECK">Check</option>
-                  <option value="CASH">Cash</option>
+                  <option value="BANK_TRANSFER">{t('Bank Transfer / CBE Birr / Telebirr')}</option>
+                  <option value="CHECK">{t('Check')}</option>
+                  <option value="CASH">{t('Cash')}</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                  Payment Reference / Transaction ID
+                  {t('Payment Reference / Transaction ID')}
                 </label>
                 <input
                   type="text"
@@ -399,13 +408,13 @@ export const SupplierBillListPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                  Disbursement Notes
+                  {t('Disbursement Notes')}
                 </label>
                 <textarea
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Additional remarks on this payment..."
+                  placeholder={t('Additional remarks on this payment...')}
                   className="w-full px-3 py-2 text-xs border border-slate-300 dark:border-navy-600 rounded-lg bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
                 />
               </div>
@@ -416,14 +425,14 @@ export const SupplierBillListPage: React.FC = () => {
                   onClick={() => setIsPaymentModalOpen(false)}
                   className="px-4 py-2 text-xs font-medium border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50"
                 >
-                  Cancel
+                  {t('Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={paymentLoading}
                   className="px-4 py-2 text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-sm"
                 >
-                  Confirm Payment
+                  {t('Confirm Payment')}
                 </button>
               </div>
             </form>
@@ -436,7 +445,7 @@ export const SupplierBillListPage: React.FC = () => {
         <PurchasePrintModal
           isOpen={isPrintOpen}
           onClose={() => setIsPrintOpen(false)}
-          title="SUPPLIER INVOICE / BILL (AP)"
+          title={t('SUPPLIER INVOICE / BILL (AP)')}
           documentNumber={selectedBill.billNumber}
           documentDate={selectedBill.billDate || selectedBill.createdAt}
           supplier={selectedBill.supplierId || { name: 'Supplier' }}
@@ -451,8 +460,8 @@ export const SupplierBillListPage: React.FC = () => {
           subtotal={selectedBill.subtotal || selectedBill.totalAmount}
           totalTax={selectedBill.taxAmount}
           grandTotal={selectedBill.totalAmount}
-          notes={selectedBill.notes ? `Notes: ${selectedBill.notes}` : undefined}
-          terms={`1. Due Date: ${selectedBill.dueDate ? new Date(selectedBill.dueDate).toLocaleDateString() : 'Immediate'}\n2. Reference: ${selectedBill.invoiceNumber || 'N/A'}`}
+          notes={selectedBill.notes ? t('Notes: {notes}', { notes: selectedBill.notes }) : undefined}
+          terms={`1. ${t('Due Date')}: ${selectedBill.dueDate ? new Date(selectedBill.dueDate).toLocaleDateString() : t('Immediate')}\n2. ${t('Reference')}: ${selectedBill.vendorInvoiceNumber || selectedBill.invoiceNumber || 'N/A'}`}
         />
       )}
     </div>

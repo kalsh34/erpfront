@@ -26,6 +26,13 @@ export function applyLanguage(lang: Language) {
 }
 
 /**
+ * True once the user has picked a language in this tab. Persist rehydration is
+ * asynchronous, so without this a click made while the stored state is still
+ * loading would be silently overwritten by the persisted value.
+ */
+let languageChosenThisSession = false;
+
+/**
  * UI preferences: theme + language, persisted to localStorage.
  * The appliers run on store init and on every change so the whole
  * app flips instantly.
@@ -45,16 +52,26 @@ export const useUIStore = create<UIState>()(
         applyTheme(theme);
       },
       setLanguage: (language) => {
+        languageChosenThisSession = true;
         set({ language });
         applyLanguage(language);
       },
     }),
     {
       name: 'vitalpayroll-ui',
+      // Keep a language the user picked while hydration was in flight.
+      merge: (persisted, current) => {
+        const stored = (persisted || {}) as Partial<UIState>;
+        return {
+          ...current,
+          ...stored,
+          ...(languageChosenThisSession ? { language: current.language } : {}),
+        };
+      },
       onRehydrateStorage: () => (state) => {
         if (state) {
           applyTheme(state.theme);
-          applyLanguage(state.language);
+          applyLanguage(languageChosenThisSession ? useUIStore.getState().language : state.language);
         }
       },
     }

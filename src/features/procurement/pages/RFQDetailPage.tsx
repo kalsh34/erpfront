@@ -14,8 +14,10 @@ import {
 } from 'lucide-react';
 import { PurchaseStatusBadge } from '../components/PurchaseStatusBadge';
 import { PurchasePrintModal } from '../components/PurchasePrintModal';
+import { useP } from '../i18n';
 
 export const RFQDetailPage: React.FC = () => {
+  const t = useP();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
@@ -67,7 +69,7 @@ export const RFQDetailPage: React.FC = () => {
       fetchRFQ();
     } catch (err) {
       console.error(err);
-      alert('Error submitting RFQ');
+      alert(t('Error submitting RFQ'));
     }
   };
 
@@ -77,7 +79,7 @@ export const RFQDetailPage: React.FC = () => {
       fetchRFQ();
     } catch (err) {
       console.error(err);
-      alert('Error marking RFQ as sent');
+      alert(t('Error marking RFQ as sent'));
     }
   };
 
@@ -89,7 +91,7 @@ export const RFQDetailPage: React.FC = () => {
       fetchRFQ();
     } catch (err) {
       console.error(err);
-      alert('Error recording vendor quotation');
+      alert(t('Error recording vendor quotation'));
     }
   };
 
@@ -99,19 +101,19 @@ export const RFQDetailPage: React.FC = () => {
       fetchRFQ();
     } catch (err) {
       console.error(err);
-      alert('Error approving RFQ');
+      alert(t('Error approving RFQ'));
     }
   };
 
   const handleReject = async () => {
-    const reason = prompt('Please enter reason for rejection:');
+    const reason = prompt(t('Please enter reason for rejection:'));
     if (!reason) return;
     try {
       await api.post(`/v2/procurement/rfqs/${id}/reject`, { reason });
       fetchRFQ();
     } catch (err) {
       console.error(err);
-      alert('Error rejecting RFQ');
+      alert(t('Error rejecting RFQ'));
     }
   };
 
@@ -126,7 +128,7 @@ export const RFQDetailPage: React.FC = () => {
       }
     } catch (err) {
       console.error(err);
-      alert('Error converting RFQ to Purchase Order');
+      alert(t('Error converting RFQ to Purchase Order'));
     }
   };
 
@@ -135,7 +137,7 @@ export const RFQDetailPage: React.FC = () => {
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="flex items-center gap-2 text-slate-500">
           <RefreshCw className="w-5 h-5 animate-spin" />
-          <span>Loading RFQ details...</span>
+          <span>{t('Loading RFQ details...')}</span>
         </div>
       </div>
     );
@@ -151,7 +153,7 @@ export const RFQDetailPage: React.FC = () => {
           onClick={() => navigate('/purchase/rfqs')}
           className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-white transition-colors"
         >
-          <ArrowLeft size={16} /> Back to RFQ List
+          <ArrowLeft size={16} /> {t('Back to RFQ List')}
         </button>
 
         <div className="flex items-center gap-2.5">
@@ -159,7 +161,7 @@ export const RFQDetailPage: React.FC = () => {
             onClick={() => setIsPrintOpen(true)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 dark:border-navy-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-navy-700 shadow-xs"
           >
-            <Printer size={14} /> Print / PDF
+            <Printer size={14} /> {t('Print / PDF')}
           </button>
 
           {rfq.status === 'DRAFT' && (
@@ -167,7 +169,7 @@ export const RFQDetailPage: React.FC = () => {
               onClick={handleSubmit}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-500 shadow-xs"
             >
-              Submit RFQ
+              {t('Submit RFQ')}
             </button>
           )}
 
@@ -176,7 +178,7 @@ export const RFQDetailPage: React.FC = () => {
               onClick={handleSend}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-sky-600 text-white rounded-lg text-xs font-medium hover:bg-sky-500 shadow-xs"
             >
-              <Send size={13} /> Mark as Sent to Vendor
+              <Send size={13} /> {t('Mark as Sent to Vendor')}
             </button>
           )}
 
@@ -185,7 +187,7 @@ export const RFQDetailPage: React.FC = () => {
               onClick={() => setIsQuoteModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-medium hover:bg-indigo-500 shadow-xs"
             >
-              <DollarSign size={13} /> Enter Vendor Quote
+              <DollarSign size={13} /> {t('Enter Vendor Quote')}
             </button>
           )}
 
@@ -195,13 +197,13 @@ export const RFQDetailPage: React.FC = () => {
                 onClick={handleApprove}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-medium hover:bg-emerald-500 shadow-xs"
               >
-                <CheckCircle size={13} /> Approve RFQ
+                <CheckCircle size={13} /> {t('Approve RFQ')}
               </button>
               <button
                 onClick={handleReject}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-rose-600 text-white rounded-lg text-xs font-medium hover:bg-rose-500 shadow-xs"
               >
-                <XCircle size={13} /> Reject
+                <XCircle size={13} /> {t('Reject')}
               </button>
             </>
           )}
@@ -211,7 +213,7 @@ export const RFQDetailPage: React.FC = () => {
               onClick={() => setIsConvertModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-500 shadow-xs"
             >
-              <ShoppingCart size={14} /> Convert to Purchase Order
+              <ShoppingCart size={14} /> {t('Convert to Purchase Order')}
             </button>
           )}
 
@@ -220,7 +222,7 @@ export const RFQDetailPage: React.FC = () => {
               onClick={() => navigate(`/purchase/orders/${rfq.purchaseOrderId._id}`)}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg text-xs font-medium shadow-xs"
             >
-              <ExternalLink size={14} /> View PO {rfq.purchaseOrderId.poNumber}
+              <ExternalLink size={14} /> {t('View PO')} {rfq.purchaseOrderId.poNumber}
             </button>
           )}
         </div>
@@ -238,7 +240,7 @@ export const RFQDetailPage: React.FC = () => {
               <PurchaseStatusBadge status={rfq.status} size="md" />
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Created on {new Date(rfq.rfqDate).toLocaleDateString()} by{' '}
+              {t('Created on')} {new Date(rfq.rfqDate).toLocaleDateString()} {t('by')}{' '}
               <span className="font-medium text-slate-700 dark:text-slate-200">
                 {rfq.buyerId ? `${rfq.buyerId.firstName} ${rfq.buyerId.lastName}` : 'Buyer'}
               </span>
@@ -247,17 +249,17 @@ export const RFQDetailPage: React.FC = () => {
 
           <div className="flex items-center gap-6 text-xs">
             <div className="text-right">
-              <span className="text-slate-400 block text-[10px] uppercase font-semibold">Estimated Total</span>
+              <span className="text-slate-400 block text-[10px] uppercase font-semibold">{t('Estimated Total')}</span>
               <span className="font-mono text-sm font-medium text-slate-700 dark:text-slate-200">
                 {Number(rfq.totalEstimatedAmount || 0).toLocaleString()} {rfq.currency}
               </span>
             </div>
             <div className="text-right border-l border-slate-200 dark:border-navy-700 pl-6">
-              <span className="text-slate-400 block text-[10px] uppercase font-semibold">Vendor Quoted Total</span>
+              <span className="text-slate-400 block text-[10px] uppercase font-semibold">{t('Vendor Quoted Total')}</span>
               <span className="font-mono text-base font-bold text-blue-600 dark:text-blue-400">
                 {rfq.totalQuotedAmount > 0
                   ? `${Number(rfq.totalQuotedAmount).toLocaleString()} ${rfq.currency}`
-                  : 'Pending Bid'}
+                  : t('Pending Bid')}
               </span>
             </div>
           </div>
@@ -267,37 +269,37 @@ export const RFQDetailPage: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 p-6 bg-slate-50/50 dark:bg-navy-900/30 border-b border-slate-200 dark:border-navy-700 text-xs">
           <div>
             <span className="font-bold text-slate-500 uppercase tracking-wider block mb-1 text-[10px]">
-              Supplier Information
+              {t('Supplier Information')}
             </span>
             <p className="font-semibold text-sm text-slate-900 dark:text-white">{supplier.name || '-'}</p>
-            <p className="text-slate-500 font-mono text-[11px] mt-0.5">Code: {supplier.code || '-'}</p>
+            <p className="text-slate-500 font-mono text-[11px] mt-0.5">{t('Code:')} {supplier.code || '-'}</p>
             {supplier.email && <p className="text-slate-500">{supplier.email}</p>}
             {supplier.phone && <p className="text-slate-500">{supplier.phone}</p>}
-            {supplier.tin && <p className="text-slate-500">TIN: {supplier.tin}</p>}
+            {supplier.tin && <p className="text-slate-500">{t('TIN:')} {supplier.tin}</p>}
           </div>
 
           <div>
             <span className="font-bold text-slate-500 uppercase tracking-wider block mb-1 text-[10px]">
-              Terms & Delivery
+              {t('Terms & Delivery')}
             </span>
             <p className="text-slate-700 dark:text-slate-300">
-              <span className="text-slate-400">Payment:</span> {rfq.paymentTerms || 'NET_30'}
+              <span className="text-slate-400">{t('Payment:')}</span> {rfq.paymentTerms || 'NET_30'}
             </p>
             <p className="text-slate-700 dark:text-slate-300 mt-1">
-              <span className="text-slate-400">Delivery Terms:</span> {rfq.deliveryTerms || 'EXW'}
+              <span className="text-slate-400">{t('Delivery Terms:')}</span> {rfq.deliveryTerms || 'EXW'}
             </p>
             <p className="text-slate-700 dark:text-slate-300 mt-1">
-              <span className="text-slate-400">Expected Delivery:</span>{' '}
-              {rfq.expectedDeliveryDate ? new Date(rfq.expectedDeliveryDate).toLocaleDateString() : 'Not specified'}
+              <span className="text-slate-400">{t('Expected Delivery:')}</span>{' '}
+              {rfq.expectedDeliveryDate ? new Date(rfq.expectedDeliveryDate).toLocaleDateString()               : t('Not specified')}
             </p>
           </div>
 
           <div>
             <span className="font-bold text-slate-500 uppercase tracking-wider block mb-1 text-[10px]">
-              Internal Department & Notes
+              {t('Internal Department & Notes')}
             </span>
             <p className="text-slate-700 dark:text-slate-300">
-              <span className="text-slate-400">Department:</span> {rfq.requestingDepartment}
+              <span className="text-slate-400">{t('Department:')}</span> {rfq.requestingDepartment}
             </p>
             {rfq.notes && (
               <p className="text-slate-500 dark:text-slate-400 mt-1.5 italic">
@@ -310,21 +312,21 @@ export const RFQDetailPage: React.FC = () => {
         {/* Lines Table */}
         <div className="p-6">
           <h2 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider mb-4">
-            Quotation Line Items
+            {t('Quotation Line Items')}
           </h2>
           <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-navy-700">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 dark:bg-navy-900 text-slate-600 dark:text-slate-300 font-semibold uppercase tracking-wider text-[10px] border-b border-slate-200 dark:border-navy-700">
                 <tr>
                   <th className="py-3 px-4">#</th>
-                  <th className="py-3 px-4">Product / Specification</th>
-                  <th className="py-3 px-4 text-right">Requested Qty</th>
+                  <th className="py-3 px-4">{t('Product / Specification')}</th>
+                  <th className="py-3 px-4 text-right">{t('Requested Qty')}</th>
                   <th className="py-3 px-4 text-center">UOM</th>
-                  <th className="py-3 px-4 text-right">Est. Unit Price</th>
-                  <th className="py-3 px-4 text-right">Vendor Quoted Price</th>
-                  <th className="py-3 px-4 text-right">Disc %</th>
-                  <th className="py-3 px-4 text-right">Tax %</th>
-                  <th className="py-3 px-4 text-right">Subtotal ({rfq.currency})</th>
+                  <th className="py-3 px-4 text-right">{t('Est. Unit Price')}</th>
+                  <th className="py-3 px-4 text-right">{t('Vendor Quoted Price')}</th>
+                  <th className="py-3 px-4 text-right">{t('Disc %')}</th>
+                  <th className="py-3 px-4 text-right">{t('Tax %')}</th>
+                  <th className="py-3 px-4 text-right">{t('Subtotal')} ({rfq.currency})</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-navy-700/60">
@@ -370,7 +372,7 @@ export const RFQDetailPage: React.FC = () => {
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-navy-700 bg-slate-50 dark:bg-navy-900">
               <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
                 <DollarSign size={16} className="text-indigo-500" />
-                Record Supplier Quotation Pricing ({supplier.name})
+                {t('Record Supplier Quotation Pricing')} ({supplier.name})
               </h3>
               <button onClick={() => setIsQuoteModalOpen(false)} className="text-slate-400 hover:text-white">
                 &times;
@@ -379,7 +381,7 @@ export const RFQDetailPage: React.FC = () => {
 
             <form onSubmit={handleSaveQuotes} className="p-6 space-y-4 text-xs">
               <p className="text-slate-500 dark:text-slate-400">
-                Enter the unit price, discount, and tax quoted by the vendor for each requested item.
+                {t('Enter the unit price, discount, and tax quoted by the vendor for each requested item.')}
               </p>
 
               <div className="space-y-3">
@@ -390,12 +392,12 @@ export const RFQDetailPage: React.FC = () => {
                   >
                     <div className="col-span-5">
                       <span className="font-semibold text-slate-900 dark:text-white block">{q.description}</span>
-                      <span className="text-[11px] text-slate-400">Qty: {q.quantity} {q.uom}</span>
+                      <span className="text-[11px] text-slate-400">{t('Qty:')} {q.quantity} {q.uom}</span>
                     </div>
 
                     <div className="col-span-3">
                       <label className="block text-[10px] uppercase font-bold text-slate-500 mb-0.5">
-                        Quoted Price ({rfq.currency}) *
+                        {t('Quoted Price')} ({rfq.currency}) *
                       </label>
                       <input
                         type="number"
@@ -414,7 +416,7 @@ export const RFQDetailPage: React.FC = () => {
 
                     <div className="col-span-2">
                       <label className="block text-[10px] uppercase font-bold text-slate-500 mb-0.5">
-                        Discount %
+                        {t('Discount %')}
                       </label>
                       <input
                         type="number"
@@ -432,7 +434,7 @@ export const RFQDetailPage: React.FC = () => {
 
                     <div className="col-span-2">
                       <label className="block text-[10px] uppercase font-bold text-slate-500 mb-0.5">
-                        Tax %
+                        {t('Tax %')}
                       </label>
                       <input
                         type="number"
@@ -456,13 +458,13 @@ export const RFQDetailPage: React.FC = () => {
                   onClick={() => setIsQuoteModalOpen(false)}
                   className="px-4 py-2 border border-slate-200 dark:border-navy-700 rounded-lg text-slate-700 dark:text-slate-300"
                 >
-                  Cancel
+                  {t('Cancel')}
                 </button>
                 <button
                   type="submit"
                   className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-500 font-medium"
                 >
-                  Save Quotation Pricing
+                  {t('Save Quotation Pricing')}
                 </button>
               </div>
             </form>
@@ -476,15 +478,19 @@ export const RFQDetailPage: React.FC = () => {
           <div className="w-full max-w-md bg-white dark:bg-navy-800 rounded-xl shadow-2xl p-6 border border-slate-200 dark:border-navy-700 text-xs">
             <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2 mb-2">
               <ShoppingCart size={16} className="text-blue-600" />
-              Convert to Purchase Order
+              {t('Convert to Purchase Order')}
             </h3>
             <p className="text-slate-500 dark:text-slate-400 mb-4">
-              This will generate an official Purchase Order for <span className="font-semibold text-slate-900 dark:text-white">{supplier.name}</span> with grand total of <span className="font-mono font-bold text-blue-600">{Number(rfq.totalQuotedAmount).toLocaleString()} {rfq.currency}</span>.
+              {t('This will generate an official Purchase Order for {name} with a grand total of {amount} {currency}.', {
+                name: supplier.name,
+                amount: Number(rfq.totalQuotedAmount).toLocaleString(),
+                currency: rfq.currency,
+              })}
             </p>
 
             <div className="mb-4">
               <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Destination Warehouse / Delivery Site
+                {t('Destination Warehouse / Delivery Site')}
               </label>
               <input
                 type="text"
@@ -499,13 +505,13 @@ export const RFQDetailPage: React.FC = () => {
                 onClick={() => setIsConvertModalOpen(false)}
                 className="px-3 py-1.5 border border-slate-200 dark:border-navy-700 rounded-lg text-slate-700 dark:text-slate-300"
               >
-                Cancel
+                {t('Cancel')}
               </button>
               <button
                 onClick={handleConvertToPO}
                 className="px-4 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-500 font-medium"
               >
-                Confirm & Create PO
+                {t('Confirm & Create PO')}
               </button>
             </div>
           </div>
@@ -516,7 +522,7 @@ export const RFQDetailPage: React.FC = () => {
       <PurchasePrintModal
         isOpen={isPrintOpen}
         onClose={() => setIsPrintOpen(false)}
-        title="REQUEST FOR QUOTATION"
+        title={t('REQUEST FOR QUOTATION')}
         documentNumber={rfq.rfqNumber}
         documentDate={rfq.rfqDate}
         supplier={rfq.supplierId || { name: 'Supplier' }}

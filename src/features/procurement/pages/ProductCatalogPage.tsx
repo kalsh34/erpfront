@@ -10,8 +10,10 @@ import {
   X,
   TrendingDown,
 } from 'lucide-react';
+import { useP } from '../i18n';
 
 export const ProductCatalogPage: React.FC = () => {
+  const t = useP();
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<any[]>([]);
   const [, setTotal] = useState(0);
@@ -135,12 +137,12 @@ export const ProductCatalogPage: React.FC = () => {
       fetchProducts();
     } catch (err) {
       console.error('Failed to save product:', err);
-      alert('Error saving product. Please check name and parameters.');
+      alert(t('Error saving product. Please check name and parameters.'));
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm('Are you sure you want to delete / deactivate this product?')) return;
+    if (!window.confirm(t('Are you sure you want to delete / deactivate this product?'))) return;
     try {
       await api.delete(`/v2/procurement/products/${id}`);
       fetchProducts();
@@ -156,10 +158,10 @@ export const ProductCatalogPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2.5">
             <Package className="text-blue-600" />
-            Centralized Product & Service Master
+            {t('Centralized Product & Service Master')}
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Universal catalog shared across Purchase, Sales, Inventory, and Financial Accounting.
+            {t('Universal catalog shared across Purchase, Sales, Inventory, and Financial Accounting.')}
           </p>
         </div>
         <button
@@ -167,7 +169,7 @@ export const ProductCatalogPage: React.FC = () => {
           className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-500 transition-colors shadow-sm"
         >
           <Plus size={16} />
-          Add Product
+          {t('Add Product')}
         </button>
       </div>
 
@@ -177,7 +179,7 @@ export const ProductCatalogPage: React.FC = () => {
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
             type="text"
-            placeholder="Search SKU, name, barcode..."
+            placeholder={t('Search SKU, name, barcode...')}
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -196,10 +198,10 @@ export const ProductCatalogPage: React.FC = () => {
             }}
             className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-navy-700 bg-slate-50 dark:bg-navy-900 text-slate-700 dark:text-slate-200"
           >
-            <option value="">All Types</option>
-            <option value="STOCKABLE">Stockable</option>
-            <option value="CONSUMABLE">Consumable</option>
-            <option value="SERVICE">Service</option>
+            <option value="">{t('All Types')}</option>
+            <option value="STOCKABLE">{t('Stockable')}</option>
+            <option value="CONSUMABLE">{t('Consumable')}</option>
+            <option value="SERVICE">{t('Service')}</option>
           </select>
 
           <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer bg-slate-50 dark:bg-navy-900 px-3 py-2 rounded-lg border border-slate-200 dark:border-navy-700">
@@ -210,7 +212,7 @@ export const ProductCatalogPage: React.FC = () => {
               className="rounded text-rose-600 focus:ring-rose-500"
             />
             <span className="flex items-center gap-1 font-medium text-rose-600">
-              <TrendingDown size={14} /> Low Stock Alert
+              <TrendingDown size={14} /> {t('Low Stock Alert')}
             </span>
           </label>
 
@@ -230,22 +232,22 @@ export const ProductCatalogPage: React.FC = () => {
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 dark:bg-navy-900/50 text-slate-600 dark:text-slate-300 font-semibold uppercase tracking-wider text-[11px] border-b border-slate-200 dark:border-navy-700">
               <tr>
-                <th className="py-3 px-4">SKU / Item</th>
-                <th className="py-3 px-4">Type & Category</th>
-                <th className="py-3 px-4">UOM</th>
-                <th className="py-3 px-4 text-right">Purchase Cost</th>
-                <th className="py-3 px-4 text-right">Sales Price</th>
-                <th className="py-3 px-4 text-right">On Hand</th>
-                <th className="py-3 px-4 text-right">Incoming</th>
-                <th className="py-3 px-4">Primary Supplier</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+                <th className="py-3 px-4">{t('SKU / Item')}</th>
+                <th className="py-3 px-4">{t('Type & Category')}</th>
+                <th className="py-3 px-4">{t('UOM')}</th>
+                <th className="py-3 px-4 text-right">{t('Purchase Cost')}</th>
+                <th className="py-3 px-4 text-right">{t('Sales Price')}</th>
+                <th className="py-3 px-4 text-right">{t('On Hand')}</th>
+                <th className="py-3 px-4 text-right">{t('Incoming')}</th>
+                <th className="py-3 px-4">{t('Primary Supplier')}</th>
+                <th className="py-3 px-4 text-right">{t('Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-navy-700/60">
               {loading ? (
                 <tr>
                   <td colSpan={9} className="py-8 text-center text-slate-400">
-                    Loading products...
+                    {t('Loading products...')}
                   </td>
                 </tr>
               ) : products.length > 0 ? (
@@ -263,7 +265,7 @@ export const ProductCatalogPage: React.FC = () => {
                       </td>
                       <td className="py-3 px-4">
                         <span className="font-medium text-slate-700 dark:text-slate-300 block">{p.category}</span>
-                        <span className="text-[10px] text-slate-400 uppercase">{p.type}</span>
+                        <span className="text-[10px] text-slate-400 uppercase">{t(p.type)}</span>
                       </td>
                       <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">{p.uom}</td>
                       <td className="py-3 px-4 text-right font-mono font-medium text-slate-900 dark:text-white">
@@ -281,7 +283,7 @@ export const ProductCatalogPage: React.FC = () => {
                           {p.currentStock || 0}
                         </span>
                         {isLowStock && (
-                          <span className="block text-[9px] text-rose-500 font-sans">Min: {p.reorderLevel}</span>
+                          <span className="block text-[9px] text-rose-500 font-sans">{t('Min:')} {p.reorderLevel}</span>
                         )}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-blue-600 font-medium">
@@ -299,14 +301,14 @@ export const ProductCatalogPage: React.FC = () => {
                           <button
                             onClick={() => handleOpenEdit(p)}
                             className="p-1.5 hover:bg-slate-100 dark:hover:bg-navy-700 rounded text-slate-500 hover:text-blue-600"
-                            title="Edit"
+                            title={t('Edit')}
                           >
                             <Edit2 size={14} />
                           </button>
                           <button
                             onClick={() => handleDelete(p._id)}
                             className="p-1.5 hover:bg-slate-100 dark:hover:bg-navy-700 rounded text-slate-500 hover:text-rose-600"
-                            title="Delete"
+                            title={t('Delete')}
                           >
                             <Trash2 size={14} />
                           </button>
@@ -318,7 +320,7 @@ export const ProductCatalogPage: React.FC = () => {
               ) : (
                 <tr>
                   <td colSpan={9} className="py-8 text-center text-slate-400">
-                    No products found matching filters.
+                    {t('No products found matching filters.')}
                   </td>
                 </tr>
               )}
@@ -333,7 +335,7 @@ export const ProductCatalogPage: React.FC = () => {
           <div className="relative w-full max-w-2xl bg-white dark:bg-navy-800 rounded-xl shadow-2xl overflow-hidden my-8 border border-slate-200 dark:border-navy-700">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-navy-700 bg-slate-50 dark:bg-navy-900">
               <h3 className="font-bold text-sm text-slate-900 dark:text-white">
-                {editingProduct ? 'Edit Product Master' : 'Create Centralized Product'}
+                {editingProduct ? t('Edit Product Master') : t('Create Centralized Product')}
               </h3>
               <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-white">
                 <X size={18} />
@@ -344,7 +346,7 @@ export const ProductCatalogPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Product Name *
+                    {t('Product Name *')}
                   </label>
                   <input
                     type="text"
@@ -357,20 +359,20 @@ export const ProductCatalogPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Product Type</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Product Type')}</label>
                   <select
                     value={formData.type}
                     onChange={(e) => setFormData({ ...formData, type: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-navy-600 bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
                   >
-                    <option value="STOCKABLE">Stockable Product</option>
-                    <option value="CONSUMABLE">Consumable Supplies</option>
-                    <option value="SERVICE">Service</option>
+                    <option value="STOCKABLE">{t('Stockable Product')}</option>
+                    <option value="CONSUMABLE">{t('Consumable Supplies')}</option>
+                    <option value="SERVICE">{t('Service')}</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Category</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Category')}</label>
                   <input
                     type="text"
                     value={formData.category}
@@ -381,31 +383,31 @@ export const ProductCatalogPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Unit of Measure (UOM)</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Unit of Measure (UOM)')}</label>
                   <select
                     value={formData.uom}
                     onChange={(e) => setFormData({ ...formData, uom: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-navy-600 bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
                   >
-                    <option value="PCS">PCS (Pieces)</option>
-                    <option value="SET">SET</option>
-                    <option value="PAIR">PAIR</option>
-                    <option value="BOX">BOX</option>
-                    <option value="KG">KG (Kilograms)</option>
-                    <option value="LTR">LTR (Liters)</option>
-                    <option value="METER">METER</option>
-                    <option value="HOUR">HOUR (Service)</option>
+                    <option value="PCS">{t('PCS (Pieces)')}</option>
+                    <option value="SET">{t('SET')}</option>
+                    <option value="PAIR">{t('PAIR')}</option>
+                    <option value="BOX">{t('BOX')}</option>
+                    <option value="KG">{t('KG (Kilograms)')}</option>
+                    <option value="LTR">{t('LTR (Liters)')}</option>
+                    <option value="METER">{t('METER')}</option>
+                    <option value="HOUR">{t('HOUR (Service)')}</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Default Supplier</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Default Supplier')}</label>
                   <select
                     value={formData.defaultSupplierId}
                     onChange={(e) => setFormData({ ...formData, defaultSupplierId: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-navy-600 bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
                   >
-                    <option value="">None / Choose Later</option>
+                    <option value="">{t('None / Choose Later')}</option>
                     {suppliers.map((s) => (
                       <option key={s._id} value={s._id}>
                         {s.name} ({s.code})
@@ -415,7 +417,7 @@ export const ProductCatalogPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Purchase Price (ETB)</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Purchase Price (ETB)')}</label>
                   <input
                     type="number"
                     min="0"
@@ -427,7 +429,7 @@ export const ProductCatalogPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Sales Price (ETB)</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Sales Price (ETB)')}</label>
                   <input
                     type="number"
                     min="0"
@@ -439,7 +441,7 @@ export const ProductCatalogPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Min Order Qty (MOQ)</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Min Order Qty (MOQ)')}</label>
                   <input
                     type="number"
                     min="1"
@@ -450,7 +452,7 @@ export const ProductCatalogPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Reorder Point (Min Stock)</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Reorder Point (Min Stock)')}</label>
                   <input
                     type="number"
                     min="0"
@@ -461,7 +463,7 @@ export const ProductCatalogPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Current Stock (On Hand)</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Current Stock (On Hand)')}</label>
                   <input
                     type="number"
                     min="0"
@@ -472,7 +474,7 @@ export const ProductCatalogPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Lead Time (Days)</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Lead Time (Days)')}</label>
                   <input
                     type="number"
                     min="0"
@@ -489,13 +491,13 @@ export const ProductCatalogPage: React.FC = () => {
                   onClick={() => setIsModalOpen(false)}
                   className="px-4 py-2 border border-slate-200 dark:border-navy-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-navy-700"
                 >
-                  Cancel
+                  {t('Cancel')}
                 </button>
                 <button
                   type="submit"
                   className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-500 font-medium"
                 >
-                  {editingProduct ? 'Save Changes' : 'Create Product'}
+                  {editingProduct ? t('Save Changes') : t('Create Product')}
                 </button>
               </div>
             </form>

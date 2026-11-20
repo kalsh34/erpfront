@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../../lib/api';
 import { downloadCsv } from '../../payroll-shared/export';
+import { useP } from '../i18n';
 import {
   BarChart3,
   Download,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 
 export const PurchaseReportsPage: React.FC = () => {
+  const t = useP();
   const [activeTab, setActiveTab] = useState<'summary' | 'supplier' | 'price' | 'outstanding' | 'analysis'>('summary');
   const [loading, setLoading] = useState(false);
 
@@ -53,25 +55,67 @@ export const PurchaseReportsPage: React.FC = () => {
       if (endDate) params.endDate = endDate;
       if (department) params.department = department;
 
+      // The API returns populated documents / aggregate rows; map them onto the
+      // column keys this page renders.
       if (activeTab === 'summary') {
         const res = await api.get('/v2/procurement/reports/po-summary', { params });
-        if (res.data.success) setPoSummary(res.data.data);
+        if (res.data.success) {
+          setPoSummary((res.data.data || []).map((r: any) => ({
+            ...r,
+            orderDate: r.poDate ?? r.orderDate,
+            supplier: r.supplierId?.name ?? r.supplier,
+            buyer: r.buyerId
+              ? `${r.buyerId.firstName || ''} ${r.buyerId.lastName || ''}`.trim()
+              : r.buyer,
+            totalAmount: r.grandTotal ?? r.totalAmount,
+            currency: r.currency || 'ETB',
+          })));
+        }
       } else if (activeTab === 'supplier') {
         const res = await api.get('/v2/procurement/reports/supplier-spend', { params });
-        if (res.data.success) setSupplierSpend(res.data.data);
+        if (res.data.success) {
+          setSupplierSpend((res.data.data || []).map((r: any) => ({
+            ...r,
+            supplierName: r.name ?? r.supplierName,
+            category: r.supplierCategory ?? r.category,
+          })));
+        }
       } else if (activeTab === 'price') {
         if (productId) {
           const res = await api.get('/v2/procurement/reports/price-history', {
             params: { ...params, productId },
           });
-          if (res.data.success) setPriceHistory(res.data.data);
+          if (res.data.success) {
+            setPriceHistory((res.data.data || []).map((r: any) => ({
+              ...r,
+              orderDate: r.poDate ?? r.orderDate,
+              currency: r.currency || 'ETB',
+            })));
+          }
         }
       } else if (activeTab === 'outstanding') {
         const res = await api.get('/v2/procurement/reports/outstanding', { params });
-        if (res.data.success) setOutstanding(res.data.data);
+        if (res.data.success) {
+          setOutstanding((res.data.data || []).map((r: any) => ({
+            ...r,
+            supplier: r.supplierName ?? r.supplier,
+            orderDate: r.poDate ?? r.orderDate,
+            expectedDate: r.expectedDeliveryDate ?? r.expectedDate,
+            orderedQuantity: r.totalOrderedQty ?? r.orderedQuantity,
+            receivedQuantity: r.totalReceivedQty ?? r.receivedQuantity,
+            remainingQuantity: r.remainingQty ?? r.remainingQuantity,
+            remainingValue: r.outstandingAmount ?? r.remainingValue,
+          })));
+        }
       } else if (activeTab === 'analysis') {
         const res = await api.get('/v2/procurement/reports/spend-analysis', { params });
-        if (res.data.success) setAnalysis(res.data.data);
+        if (res.data.success) {
+          setAnalysis((res.data.data?.categories || res.data.data || []).map((r: any) => ({
+            ...r,
+            category: r.category ?? r._id,
+            orderCount: r.orderCount ?? r.itemCount ?? 0,
+          })));
+        }
       }
     } catch (err) {
       console.error('Failed to load report:', err);
@@ -138,10 +182,10 @@ export const PurchaseReportsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <BarChart3 className="w-7 h-7 text-indigo-600" />
-            Purchasing Analytics & Reports
+            {t('Purchasing Analytics & Reports')}
           </h1>
           <p className="text-sm text-slate-500 dark:text-navy-400 mt-1">
-            FRD section 16 audit and intelligence reporting: PO Summaries, Vendor Spend, Price Histories & Open Backorders
+            {t('FRD section 16 audit and intelligence reporting: PO Summaries, Vendor Spend, Price Histories & Open Backorders')}
           </p>
         </div>
 
@@ -150,18 +194,18 @@ export const PurchaseReportsPage: React.FC = () => {
           className="inline-flex items-center gap-2 px-4 py-2 border border-slate-300 dark:border-navy-600 rounded-lg text-sm font-medium hover:bg-slate-50 dark:hover:bg-navy-800 text-slate-700 dark:text-navy-200 shadow-sm"
         >
           <Download className="w-4 h-4" />
-          Export CSV
+          {t('Export CSV')}
         </button>
       </div>
 
       {/* Tabs */}
       <div className="flex border-b border-slate-200 dark:border-navy-700 space-x-4">
         {[
-          { key: 'summary', label: '16.1 PO Summary', icon: BarChart3 },
-          { key: 'supplier', label: '16.2 Supplier Spend', icon: Building },
-          { key: 'price', label: '16.3 Price History', icon: TrendingUp },
-          { key: 'outstanding', label: '16.4 Outstanding POs', icon: Clock },
-          { key: 'analysis', label: '16.5 Category Analysis', icon: PieIcon },
+          { key: 'summary', label: t('16.1 PO Summary'), icon: BarChart3 },
+          { key: 'supplier', label: t('16.2 Supplier Spend'), icon: Building },
+          { key: 'price', label: t('16.3 Price History'), icon: TrendingUp },
+          { key: 'outstanding', label: t('16.4 Outstanding POs'), icon: Clock },
+          { key: 'analysis', label: t('16.5 Category Analysis'), icon: PieIcon },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.key;
@@ -186,7 +230,7 @@ export const PurchaseReportsPage: React.FC = () => {
       <div className="bg-white dark:bg-navy-800 p-4 rounded-xl border border-slate-200 dark:border-navy-700 shadow-sm flex flex-wrap gap-3 items-center">
         <div className="flex items-center gap-2">
           <Calendar className="w-4 h-4 text-slate-400" />
-          <span className="text-xs font-semibold text-slate-600 dark:text-navy-300">From:</span>
+          <span className="text-xs font-semibold text-slate-600 dark:text-navy-300">{t('From:')}</span>
           <input
             type="date"
             value={startDate}
@@ -196,7 +240,7 @@ export const PurchaseReportsPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-slate-600 dark:text-navy-300">To:</span>
+          <span className="text-xs font-semibold text-slate-600 dark:text-navy-300">{t('To:')}</span>
           <input
             type="date"
             value={endDate}
@@ -206,24 +250,24 @@ export const PurchaseReportsPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-slate-600 dark:text-navy-300">Department:</span>
+          <span className="text-xs font-semibold text-slate-600 dark:text-navy-300">{t('Department:')}</span>
           <select
             value={department}
             onChange={(e) => setDepartment(e.target.value)}
             className="px-2 py-1 text-xs border border-slate-200 dark:border-navy-600 rounded bg-white dark:bg-navy-900 text-slate-800 dark:text-white"
           >
-            <option value="">All Departments</option>
-            <option value="Security Operations">Security Operations</option>
-            <option value="IT & Infrastructure">IT & Infrastructure</option>
-            <option value="Logistics & Fleet">Logistics & Fleet</option>
-            <option value="Administration">Administration</option>
+            <option value="">{t('All Departments')}</option>
+            <option value="Security Operations">{t('Security Operations')}</option>
+            <option value="IT & Infrastructure">{t('IT & Infrastructure')}</option>
+            <option value="Logistics & Fleet">{t('Logistics & Fleet')}</option>
+            <option value="Administration">{t('Administration')}</option>
           </select>
         </div>
 
         {activeTab === 'price' && (
           <div className="flex items-center gap-2">
             <Package className="w-4 h-4 text-slate-400" />
-            <span className="text-xs font-semibold text-slate-600 dark:text-navy-300">Product:</span>
+            <span className="text-xs font-semibold text-slate-600 dark:text-navy-300">{t('Product:')}</span>
             <select
               value={productId}
               onChange={(e) => setProductId(e.target.value)}
@@ -243,14 +287,14 @@ export const PurchaseReportsPage: React.FC = () => {
           className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium"
         >
           <Filter className="w-3.5 h-3.5" />
-          Apply Filters
+          {t('Apply Filters')}
         </button>
       </div>
 
       {/* Report Data Views */}
       <div className="bg-white dark:bg-navy-800 rounded-xl border border-slate-200 dark:border-navy-700 shadow-sm overflow-hidden">
         {loading ? (
-          <div className="p-8 text-center text-slate-500">Generating report...</div>
+          <div className="p-8 text-center text-slate-500">{t('Generating report...')}</div>
         ) : (
           <>
             {/* 16.1 PO Summary Tab */}
@@ -259,13 +303,13 @@ export const PurchaseReportsPage: React.FC = () => {
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 dark:bg-navy-900/50 text-slate-500 uppercase text-xs border-b border-slate-200 dark:border-navy-700">
                     <tr>
-                      <th className="px-6 py-3">PO Number</th>
-                      <th className="px-6 py-3">Order Date</th>
-                      <th className="px-6 py-3">Supplier</th>
-                      <th className="px-6 py-3">Buyer</th>
-                      <th className="px-6 py-3">Department</th>
-                      <th className="px-6 py-3 text-right">Total Amount</th>
-                      <th className="px-6 py-3">Status</th>
+                      <th className="px-6 py-3">{t('PO Number')}</th>
+                      <th className="px-6 py-3">{t('Order Date')}</th>
+                      <th className="px-6 py-3">{t('Supplier')}</th>
+                      <th className="px-6 py-3">{t('Buyer')}</th>
+                      <th className="px-6 py-3">{t('Department')}</th>
+                      <th className="px-6 py-3 text-right">{t('Total Amount')}</th>
+                      <th className="px-6 py-3">{t('Status')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-navy-700">
@@ -284,7 +328,7 @@ export const PurchaseReportsPage: React.FC = () => {
                     ))}
                     {poSummary.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="p-8 text-center text-slate-400">No records found.</td>
+                        <td colSpan={7} className="p-8 text-center text-slate-400">{t('No records found.')}</td>
                       </tr>
                     )}
                   </tbody>
@@ -298,18 +342,18 @@ export const PurchaseReportsPage: React.FC = () => {
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 dark:bg-navy-900/50 text-slate-500 uppercase text-xs border-b border-slate-200 dark:border-navy-700">
                     <tr>
-                      <th className="px-6 py-3">Supplier Name</th>
-                      <th className="px-6 py-3">Category</th>
-                      <th className="px-6 py-3 text-right">Completed POs</th>
-                      <th className="px-6 py-3 text-right">Total Spend (ETB)</th>
-                      <th className="px-6 py-3 text-right">Avg Order Value (ETB)</th>
+                      <th className="px-6 py-3">{t('Supplier Name')}</th>
+                      <th className="px-6 py-3">{t('Category')}</th>
+                      <th className="px-6 py-3 text-right">{t('Completed POs')}</th>
+                      <th className="px-6 py-3 text-right">{t('Total Spend (ETB)')}</th>
+                      <th className="px-6 py-3 text-right">{t('Avg Order Value (ETB)')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-navy-700">
                     {supplierSpend.map((r, i) => (
                       <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-navy-800/50">
                         <td className="px-6 py-4 font-bold text-slate-800 dark:text-white">{r.supplierName}</td>
-                        <td className="px-6 py-4 text-xs text-slate-500">{r.category || 'General'}</td>
+                        <td className="px-6 py-4 text-xs text-slate-500">{r.category || t('General')}</td>
                         <td className="px-6 py-4 text-right font-medium text-slate-700 dark:text-navy-200">{r.totalOrders}</td>
                         <td className="px-6 py-4 text-right font-mono font-bold text-indigo-600 dark:text-indigo-400">
                           {r.totalSpend?.toLocaleString()}
@@ -321,7 +365,7 @@ export const PurchaseReportsPage: React.FC = () => {
                     ))}
                     {supplierSpend.length === 0 && (
                       <tr>
-                        <td colSpan={5} className="p-8 text-center text-slate-400">No spend records found.</td>
+                        <td colSpan={5} className="p-8 text-center text-slate-400">{t('No spend records found.')}</td>
                       </tr>
                     )}
                   </tbody>
@@ -335,12 +379,12 @@ export const PurchaseReportsPage: React.FC = () => {
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 dark:bg-navy-900/50 text-slate-500 uppercase text-xs border-b border-slate-200 dark:border-navy-700">
                     <tr>
-                      <th className="px-6 py-3">Product Name</th>
-                      <th className="px-6 py-3">Supplier</th>
-                      <th className="px-6 py-3">PO Reference</th>
-                      <th className="px-6 py-3">Order Date</th>
-                      <th className="px-6 py-3 text-right">Quantity</th>
-                      <th className="px-6 py-3 text-right">Historical Unit Price</th>
+                      <th className="px-6 py-3">{t('Product Name')}</th>
+                      <th className="px-6 py-3">{t('Supplier')}</th>
+                      <th className="px-6 py-3">{t('PO Reference')}</th>
+                      <th className="px-6 py-3">{t('Order Date')}</th>
+                      <th className="px-6 py-3 text-right">{t('Quantity')}</th>
+                      <th className="px-6 py-3 text-right">{t('Historical Unit Price')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-navy-700">
@@ -359,7 +403,7 @@ export const PurchaseReportsPage: React.FC = () => {
                     {priceHistory.length === 0 && (
                       <tr>
                         <td colSpan={6} className="p-8 text-center text-slate-400">
-                          No price history entries found for the selected product.
+                          {t('No price history entries found for the selected product.')}
                         </td>
                       </tr>
                     )}
@@ -374,14 +418,14 @@ export const PurchaseReportsPage: React.FC = () => {
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 dark:bg-navy-900/50 text-slate-500 uppercase text-xs border-b border-slate-200 dark:border-navy-700">
                     <tr>
-                      <th className="px-6 py-3">PO Number</th>
-                      <th className="px-6 py-3">Supplier</th>
-                      <th className="px-6 py-3">Order Date</th>
-                      <th className="px-6 py-3">Expected Date</th>
-                      <th className="px-6 py-3 text-right">Ordered Qty</th>
-                      <th className="px-6 py-3 text-right">Received Qty</th>
-                      <th className="px-6 py-3 text-right">Pending Qty</th>
-                      <th className="px-6 py-3 text-right">Pending Value (ETB)</th>
+                      <th className="px-6 py-3">{t('PO Number')}</th>
+                      <th className="px-6 py-3">{t('Supplier')}</th>
+                      <th className="px-6 py-3">{t('Order Date')}</th>
+                      <th className="px-6 py-3">{t('Expected Date')}</th>
+                      <th className="px-6 py-3 text-right">{t('Ordered Qty')}</th>
+                      <th className="px-6 py-3 text-right">{t('Received Qty')}</th>
+                      <th className="px-6 py-3 text-right">{t('Pending Qty')}</th>
+                      <th className="px-6 py-3 text-right">{t('Pending Value (ETB)')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-navy-700">
@@ -403,7 +447,7 @@ export const PurchaseReportsPage: React.FC = () => {
                     ))}
                     {outstanding.length === 0 && (
                       <tr>
-                        <td colSpan={8} className="p-8 text-center text-slate-400">All purchase orders are fully received!</td>
+                        <td colSpan={8} className="p-8 text-center text-slate-400">{t('All purchase orders are fully received!')}</td>
                       </tr>
                     )}
                   </tbody>
@@ -417,9 +461,9 @@ export const PurchaseReportsPage: React.FC = () => {
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 dark:bg-navy-900/50 text-slate-500 uppercase text-xs border-b border-slate-200 dark:border-navy-700">
                     <tr>
-                      <th className="px-6 py-3">Category</th>
-                      <th className="px-6 py-3 text-right">Orders Count</th>
-                      <th className="px-6 py-3 text-right">Total Spend (ETB)</th>
+                      <th className="px-6 py-3">{t('Category')}</th>
+                      <th className="px-6 py-3 text-right">{t('Orders Count')}</th>
+                      <th className="px-6 py-3 text-right">{t('Total Spend (ETB)')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-navy-700">
@@ -434,7 +478,7 @@ export const PurchaseReportsPage: React.FC = () => {
                     ))}
                     {analysis.length === 0 && (
                       <tr>
-                        <td colSpan={3} className="p-8 text-center text-slate-400">No category breakdown data available.</td>
+                        <td colSpan={3} className="p-8 text-center text-slate-400">{t('No category breakdown data available.')}</td>
                       </tr>
                     )}
                   </tbody>

@@ -12,8 +12,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useP } from '../i18n';
 
 export const SupplierListPage: React.FC = () => {
+  const t = useP();
   const [loading, setLoading] = useState(true);
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [, setTotal] = useState(0);
@@ -124,12 +126,12 @@ export const SupplierListPage: React.FC = () => {
       fetchSuppliers();
     } catch (err) {
       console.error('Failed to save supplier:', err);
-      alert('Error saving supplier. Please ensure name is provided.');
+      alert(t('Error saving supplier. Please ensure name is provided.'));
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm('Are you sure you want to delete / deactivate this supplier?')) return;
+    if (!window.confirm(t('Are you sure you want to delete / deactivate this supplier?'))) return;
     try {
       await api.delete(`/v2/procurement/contacts/${id}`);
       fetchSuppliers();
@@ -145,10 +147,10 @@ export const SupplierListPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2.5">
             <Users className="text-blue-600" />
-            Centralized Suppliers & Vendors
+            {t('Centralized Suppliers & Vendors')}
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Master partner directory shared across Purchasing, Sales, Inventory, and Accounting.
+            {t('Master partner directory shared across Purchasing, Sales, Inventory, and Accounting.')}
           </p>
         </div>
         <button
@@ -156,7 +158,7 @@ export const SupplierListPage: React.FC = () => {
           className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-500 transition-colors shadow-sm"
         >
           <Plus size={16} />
-          Add Supplier
+          {t('Add Supplier')}
         </button>
       </div>
 
@@ -166,7 +168,7 @@ export const SupplierListPage: React.FC = () => {
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
             type="text"
-            placeholder="Search supplier, code, TIN, email..."
+            placeholder={t('Search supplier, code, TIN, email...')}
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -185,11 +187,11 @@ export const SupplierListPage: React.FC = () => {
             }}
             className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-navy-700 bg-slate-50 dark:bg-navy-900 text-slate-700 dark:text-slate-200"
           >
-            <option value="">All Categories</option>
-            <option value="MANUFACTURER">Manufacturer</option>
-            <option value="DISTRIBUTOR">Distributor</option>
-            <option value="SERVICE_PROVIDER">Service Provider</option>
-            <option value="WHOLESALER">Wholesaler</option>
+            <option value="">{t('All Categories')}</option>
+            <option value="MANUFACTURER">{t('Manufacturer')}</option>
+            <option value="DISTRIBUTOR">{t('Distributor')}</option>
+            <option value="SERVICE_PROVIDER">{t('Service Provider')}</option>
+            <option value="WHOLESALER">{t('Wholesaler')}</option>
           </select>
 
           <button
@@ -208,22 +210,22 @@ export const SupplierListPage: React.FC = () => {
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 dark:bg-navy-900/50 text-slate-600 dark:text-slate-300 font-semibold uppercase tracking-wider text-[11px] border-b border-slate-200 dark:border-navy-700">
               <tr>
-                <th className="py-3 px-4">Supplier</th>
-                <th className="py-3 px-4">Category</th>
-                <th className="py-3 px-4">Contact Info</th>
-                <th className="py-3 px-4">TIN / Tax</th>
-                <th className="py-3 px-4">Terms</th>
-                <th className="py-3 px-4 text-center">Rating</th>
-                <th className="py-3 px-4 text-right">Spend (ETB)</th>
-                <th className="py-3 px-4 text-center">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+                <th className="py-3 px-4">{t('Supplier')}</th>
+                <th className="py-3 px-4">{t('Category')}</th>
+                <th className="py-3 px-4">{t('Contact Info')}</th>
+                <th className="py-3 px-4">{t('TIN / Tax')}</th>
+                <th className="py-3 px-4">{t('Terms')}</th>
+                <th className="py-3 px-4 text-center">{t('Rating')}</th>
+                <th className="py-3 px-4 text-right">{t('Spend (ETB)')}</th>
+                <th className="py-3 px-4 text-center">{t('Status')}</th>
+                <th className="py-3 px-4 text-right">{t('Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-navy-700/60">
               {loading ? (
                 <tr>
                   <td colSpan={9} className="py-8 text-center text-slate-400">
-                    Loading suppliers...
+                    {t('Loading suppliers...')}
                   </td>
                 </tr>
               ) : suppliers.length > 0 ? (
@@ -237,13 +239,13 @@ export const SupplierListPage: React.FC = () => {
                         </span>
                         {s.isCustomer && (
                           <span className="inline-block mt-0.5 ml-1 text-[9px] px-1.5 py-0.2 bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 rounded font-medium">
-                            Also Customer
+                            {t('Also Customer')}
                           </span>
                         )}
                       </div>
                     </td>
                     <td className="py-3 px-4 text-slate-600 dark:text-slate-300 font-medium">
-                      {s.supplierCategory || 'General'}
+                      {s.supplierCategory ? t(s.supplierCategory) : t('General')}
                     </td>
                     <td className="py-3 px-4 text-slate-500 dark:text-slate-400 space-y-0.5">
                       {s.phone && (
@@ -281,7 +283,7 @@ export const SupplierListPage: React.FC = () => {
                             : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
                         }`}
                       >
-                        {s.isActive ? 'Active' : 'Inactive'}
+                        {s.isActive ? t('Active') : t('Inactive')}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-right">
@@ -289,14 +291,14 @@ export const SupplierListPage: React.FC = () => {
                         <button
                           onClick={() => handleOpenEdit(s)}
                           className="p-1.5 hover:bg-slate-100 dark:hover:bg-navy-700 rounded text-slate-500 hover:text-blue-600 transition-colors"
-                          title="Edit"
+                          title={t('Edit')}
                         >
                           <Edit2 size={14} />
                         </button>
                         <button
                           onClick={() => handleDelete(s._id)}
                           className="p-1.5 hover:bg-slate-100 dark:hover:bg-navy-700 rounded text-slate-500 hover:text-rose-600 transition-colors"
-                          title="Delete"
+                          title={t('Delete')}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -307,7 +309,7 @@ export const SupplierListPage: React.FC = () => {
               ) : (
                 <tr>
                   <td colSpan={9} className="py-8 text-center text-slate-400">
-                    No suppliers found matching current filters.
+                    {t('No suppliers found matching current filters.')}
                   </td>
                 </tr>
               )}
@@ -322,7 +324,7 @@ export const SupplierListPage: React.FC = () => {
           <div className="relative w-full max-w-2xl bg-white dark:bg-navy-800 rounded-xl shadow-2xl overflow-hidden my-8 border border-slate-200 dark:border-navy-700">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-navy-700 bg-slate-50 dark:bg-navy-900">
               <h3 className="font-bold text-sm text-slate-900 dark:text-white">
-                {editingSupplier ? 'Edit Supplier' : 'Register New Supplier / Business Partner'}
+                {editingSupplier ? t('Edit Supplier') : t('Register New Supplier / Business Partner')}
               </h3>
               <button
                 onClick={() => setIsModalOpen(false)}
@@ -336,7 +338,7 @@ export const SupplierListPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Company / Supplier Name *
+                    {t('Company / Supplier Name *')}
                   </label>
                   <input
                     type="text"
@@ -349,21 +351,21 @@ export const SupplierListPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Supplier Category</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Supplier Category')}</label>
                   <select
                     value={formData.supplierCategory}
                     onChange={(e) => setFormData({ ...formData, supplierCategory: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-navy-600 bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
                   >
-                    <option value="MANUFACTURER">Manufacturer</option>
-                    <option value="DISTRIBUTOR">Distributor</option>
-                    <option value="SERVICE_PROVIDER">Service Provider</option>
-                    <option value="WHOLESALER">Wholesaler</option>
+                    <option value="MANUFACTURER">{t('Manufacturer')}</option>
+                    <option value="DISTRIBUTOR">{t('Distributor')}</option>
+                    <option value="SERVICE_PROVIDER">{t('Service Provider')}</option>
+                    <option value="WHOLESALER">{t('Wholesaler')}</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Tax ID / TIN</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Tax ID / TIN')}</label>
                   <input
                     type="text"
                     value={formData.tin}
@@ -374,7 +376,7 @@ export const SupplierListPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Email</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Email')}</label>
                   <input
                     type="email"
                     value={formData.email}
@@ -385,7 +387,7 @@ export const SupplierListPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Phone</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Phone')}</label>
                   <input
                     type="text"
                     value={formData.phone}
@@ -396,36 +398,36 @@ export const SupplierListPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Payment Terms</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Payment Terms')}</label>
                   <select
                     value={formData.paymentTerms}
                     onChange={(e) => setFormData({ ...formData, paymentTerms: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-navy-600 bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
                   >
-                    <option value="IMMEDIATE">Immediate / Cash</option>
-                    <option value="NET_15">Net 15 Days</option>
-                    <option value="NET_30">Net 30 Days</option>
-                    <option value="NET_45">Net 45 Days</option>
-                    <option value="NET_60">Net 60 Days</option>
+                    <option value="IMMEDIATE">{t('Immediate / Cash')}</option>
+                    <option value="NET_15">{t('Net 15 Days')}</option>
+                    <option value="NET_30">{t('Net 30 Days')}</option>
+                    <option value="NET_45">{t('Net 45 Days')}</option>
+                    <option value="NET_60">{t('Net 60 Days')}</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Delivery Terms</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Delivery Terms')}</label>
                   <select
                     value={formData.deliveryTerms}
                     onChange={(e) => setFormData({ ...formData, deliveryTerms: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-navy-600 bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
                   >
-                    <option value="EXW">EXW - Ex Works</option>
-                    <option value="FOB">FOB - Free on Board</option>
-                    <option value="CIF">CIF - Cost, Insurance & Freight</option>
-                    <option value="DDP">DDP - Delivered Duty Paid</option>
+                    <option value="EXW">{t('EXW - Ex Works')}</option>
+                    <option value="FOB">{t('FOB - Free on Board')}</option>
+                    <option value="CIF">{t('CIF - Cost, Insurance & Freight')}</option>
+                    <option value="DDP">{t('DDP - Delivered Duty Paid')}</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Supplier Rating (1-5)</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Supplier Rating (1-5)')}</label>
                   <input
                     type="number"
                     min="1"
@@ -444,12 +446,12 @@ export const SupplierListPage: React.FC = () => {
                       onChange={(e) => setFormData({ ...formData, isCustomer: e.target.checked })}
                       className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                     />
-                    <span className="text-slate-700 dark:text-slate-300">Also functions as Customer</span>
+                    <span className="text-slate-700 dark:text-slate-300">{t('Also functions as Customer')}</span>
                   </label>
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Address</label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Address')}</label>
                   <input
                     type="text"
                     value={formData.address}
@@ -466,13 +468,13 @@ export const SupplierListPage: React.FC = () => {
                   onClick={() => setIsModalOpen(false)}
                   className="px-4 py-2 border border-slate-200 dark:border-navy-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-navy-700"
                 >
-                  Cancel
+                  {t('Cancel')}
                 </button>
                 <button
                   type="submit"
                   className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-500 font-medium"
                 >
-                  {editingSupplier ? 'Save Changes' : 'Create Supplier'}
+                  {editingSupplier ? t('Save Changes') : t('Create Supplier')}
                 </button>
               </div>
             </form>

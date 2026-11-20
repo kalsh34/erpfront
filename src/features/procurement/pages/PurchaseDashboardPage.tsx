@@ -16,8 +16,11 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { PurchaseStatusBadge } from '../components/PurchaseStatusBadge';
+import { statusLabel, useP, usePLang } from '../i18n';
 
 export const PurchaseDashboardPage: React.FC = () => {
+  const t = useP();
+  const lang = usePLang();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<any>(null);
@@ -45,7 +48,7 @@ export const PurchaseDashboardPage: React.FC = () => {
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="flex items-center gap-2 text-slate-500">
           <RefreshCw className="w-5 h-5 animate-spin" />
-          <span>Loading purchase dashboard...</span>
+          <span>{t('Loading purchase dashboard...')}</span>
         </div>
       </div>
     );
@@ -65,17 +68,17 @@ export const PurchaseDashboardPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 dark:border-navy-700 pb-5">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Procurement & Purchasing Overview
+            {t('Procurement & Purchasing Overview')}
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            End-to-end purchase workflow from quotation and order approval to goods receipt and billing.
+            {t('End-to-end purchase workflow from quotation and order approval to goods receipt and billing.')}
           </p>
         </div>
         <div className="flex items-center gap-2.5">
           <button
             onClick={fetchDashboard}
             className="p-2 border border-slate-200 dark:border-navy-700 hover:bg-slate-100 dark:hover:bg-navy-800 rounded-lg text-slate-600 dark:text-slate-300 transition-colors"
-            title="Refresh"
+            title={t('Refresh')}
           >
             <RefreshCw size={16} />
           </button>
@@ -84,14 +87,14 @@ export const PurchaseDashboardPage: React.FC = () => {
             className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg hover:bg-slate-800 dark:hover:bg-slate-100 transition-colors shadow-sm"
           >
             <Plus size={16} />
-            New RFQ
+            {t('New RFQ')}
           </button>
           <button
             onClick={() => navigate('/purchase/orders?new=true')}
             className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-500 transition-colors shadow-sm"
           >
             <Plus size={16} />
-            New Order
+            {t('New Order')}
           </button>
         </div>
       </div>
@@ -105,7 +108,7 @@ export const PurchaseDashboardPage: React.FC = () => {
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Open RFQs
+              {t('Open RFQs')}
             </span>
             <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 group-hover:bg-amber-100 transition-colors">
               <FileSignature size={18} />
@@ -113,7 +116,7 @@ export const PurchaseDashboardPage: React.FC = () => {
           </div>
           <p className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-3">{kpis.openRFQs}</p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1 group-hover:text-blue-600">
-            <span>View requests</span>
+            <span>{t('View requests')}</span>
             <ArrowRight size={12} />
           </p>
         </div>
@@ -125,7 +128,7 @@ export const PurchaseDashboardPage: React.FC = () => {
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Active POs
+              {t('Active POs')}
             </span>
             <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 group-hover:bg-blue-100 transition-colors">
               <ShoppingCart size={18} />
@@ -133,7 +136,7 @@ export const PurchaseDashboardPage: React.FC = () => {
           </div>
           <p className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-3">{kpis.openPOs}</p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1 group-hover:text-blue-600">
-            <span>In progress</span>
+            <span>{t('In progress')}</span>
             <ArrowRight size={12} />
           </p>
         </div>
@@ -145,7 +148,7 @@ export const PurchaseDashboardPage: React.FC = () => {
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Pending Approval
+              {t('Pending Approval')}
             </span>
             <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 group-hover:bg-rose-100 transition-colors">
               <Clock size={18} />
@@ -153,7 +156,7 @@ export const PurchaseDashboardPage: React.FC = () => {
           </div>
           <p className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-3">{kpis.pendingApprovals}</p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1 group-hover:text-rose-600">
-            <span>Awaiting signoff</span>
+            <span>{t('Awaiting signoff')}</span>
             <ArrowRight size={12} />
           </p>
         </div>
@@ -165,7 +168,7 @@ export const PurchaseDashboardPage: React.FC = () => {
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Deliveries Due
+              {t('Deliveries Due')}
             </span>
             <div className="p-2 rounded-lg bg-cyan-50 dark:bg-cyan-950/40 text-cyan-600 dark:text-cyan-400 group-hover:bg-cyan-100 transition-colors">
               <Truck size={18} />
@@ -173,7 +176,7 @@ export const PurchaseDashboardPage: React.FC = () => {
           </div>
           <p className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-3">{kpis.outstandingDeliveries}</p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1 group-hover:text-cyan-600">
-            <span>Track shipments</span>
+            <span>{t('Track shipments')}</span>
             <ArrowRight size={12} />
           </p>
         </div>
@@ -185,7 +188,7 @@ export const PurchaseDashboardPage: React.FC = () => {
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Month Spend
+              {t('Month Spend')}
             </span>
             <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 group-hover:bg-emerald-100 transition-colors">
               <TrendingUp size={18} />
@@ -195,7 +198,7 @@ export const PurchaseDashboardPage: React.FC = () => {
             {Number(kpis.monthlyPurchases).toLocaleString('en-US', { maximumFractionDigits: 0 })} <span className="text-xs font-normal text-slate-400">ETB</span>
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1 group-hover:text-emerald-600">
-            <span>Spend reports</span>
+            <span>{t('Spend reports')}</span>
             <ArrowRight size={12} />
           </p>
         </div>
@@ -204,7 +207,7 @@ export const PurchaseDashboardPage: React.FC = () => {
       {/* Quick Launchpad Buttons */}
       <div className="bg-slate-50 dark:bg-navy-900/60 p-4 rounded-xl border border-slate-200 dark:border-navy-700">
         <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-3">
-          Quick Workflows & Master Data
+          {t('Quick Workflows & Master Data')}
         </span>
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
           <button
@@ -212,42 +215,42 @@ export const PurchaseDashboardPage: React.FC = () => {
             className="flex items-center gap-2.5 p-3 rounded-lg bg-white dark:bg-navy-800 border border-slate-200 dark:border-navy-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-blue-500 transition-colors shadow-xs"
           >
             <FileSignature size={16} className="text-amber-500" />
-            <span>RFQs</span>
+            <span>{t('RFQs')}</span>
           </button>
           <button
             onClick={() => navigate('/purchase/compare')}
             className="flex items-center gap-2.5 p-3 rounded-lg bg-white dark:bg-navy-800 border border-slate-200 dark:border-navy-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-blue-500 transition-colors shadow-xs"
           >
             <BarChart3 size={16} className="text-purple-500" />
-            <span>Quotation Matrix</span>
+            <span>{t('Quotation Matrix')}</span>
           </button>
           <button
             onClick={() => navigate('/purchase/orders')}
             className="flex items-center gap-2.5 p-3 rounded-lg bg-white dark:bg-navy-800 border border-slate-200 dark:border-navy-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-blue-500 transition-colors shadow-xs"
           >
             <ShoppingCart size={16} className="text-blue-500" />
-            <span>Purchase Orders</span>
+            <span>{t('Purchase Orders')}</span>
           </button>
           <button
             onClick={() => navigate('/purchase/receipts')}
             className="flex items-center gap-2.5 p-3 rounded-lg bg-white dark:bg-navy-800 border border-slate-200 dark:border-navy-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-blue-500 transition-colors shadow-xs"
           >
             <Truck size={16} className="text-cyan-500" />
-            <span>Goods Receipts</span>
+            <span>{t('Goods Receipts')}</span>
           </button>
           <button
             onClick={() => navigate('/purchase/suppliers')}
             className="flex items-center gap-2.5 p-3 rounded-lg bg-white dark:bg-navy-800 border border-slate-200 dark:border-navy-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-blue-500 transition-colors shadow-xs"
           >
             <Users size={16} className="text-emerald-500" />
-            <span>Suppliers</span>
+            <span>{t('Suppliers')}</span>
           </button>
           <button
             onClick={() => navigate('/purchase/products')}
             className="flex items-center gap-2.5 p-3 rounded-lg bg-white dark:bg-navy-800 border border-slate-200 dark:border-navy-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-blue-500 transition-colors shadow-xs"
           >
             <Package size={16} className="text-indigo-500" />
-            <span>Products</span>
+            <span>{t('Products')}</span>
           </button>
         </div>
       </div>
@@ -258,13 +261,13 @@ export const PurchaseDashboardPage: React.FC = () => {
         <div className="bg-white dark:bg-navy-800 rounded-xl border border-slate-200 dark:border-navy-700 overflow-hidden shadow-xs">
           <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-navy-700">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-              Recent Purchase Orders
+              {t('Recent Purchase Orders')}
             </h2>
             <button
               onClick={() => navigate('/purchase/orders')}
               className="text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
             >
-              View all <ArrowRight size={12} />
+              {t('View all')} <ArrowRight size={12} />
             </button>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-navy-700/50 text-xs">
@@ -281,19 +284,19 @@ export const PurchaseDashboardPage: React.FC = () => {
                       <PurchaseStatusBadge status={po.status} />
                     </div>
                     <p className="text-slate-500 dark:text-slate-400 mt-1">
-                      {po.supplierId?.name || 'Direct Order'} &bull; {new Date(po.poDate).toLocaleDateString()}
+                      {po.supplierId?.name || t('Direct Order')} &bull; {new Date(po.poDate).toLocaleDateString()}
                     </p>
                   </div>
                   <div className="text-right">
                     <p className="font-mono font-bold text-slate-900 dark:text-white">
                       {Number(po.grandTotal).toLocaleString()} {po.currency}
                     </p>
-                    <p className="text-slate-400 text-[11px] mt-0.5">{po.approvalStage || 'Active'}</p>
+                    <p className="text-slate-400 text-[11px] mt-0.5">{po.approvalStage ? statusLabel(lang, po.approvalStage) : t('Active')}</p>
                   </div>
                 </div>
               ))
             ) : (
-              <div className="p-8 text-center text-slate-400">No purchase orders created yet.</div>
+              <div className="p-8 text-center text-slate-400">{t('No purchase orders created yet.')}</div>
             )}
           </div>
         </div>
@@ -302,13 +305,13 @@ export const PurchaseDashboardPage: React.FC = () => {
         <div className="bg-white dark:bg-navy-800 rounded-xl border border-slate-200 dark:border-navy-700 overflow-hidden shadow-xs">
           <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-navy-700">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-              Recent RFQs
+              {t('Recent RFQs')}
             </h2>
             <button
               onClick={() => navigate('/purchase/rfqs')}
               className="text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
             >
-              View all <ArrowRight size={12} />
+              {t('View all')} <ArrowRight size={12} />
             </button>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-navy-700/50 text-xs">
@@ -325,7 +328,7 @@ export const PurchaseDashboardPage: React.FC = () => {
                       <PurchaseStatusBadge status={rfq.status} />
                     </div>
                     <p className="text-slate-500 dark:text-slate-400 mt-1">
-                      {rfq.supplierId?.name || 'Vendor Quotation'} &bull; {new Date(rfq.rfqDate).toLocaleDateString()}
+                      {rfq.supplierId?.name || t('Vendor Quotation')} &bull; {new Date(rfq.rfqDate).toLocaleDateString()}
                     </p>
                   </div>
                   <div className="text-right">
@@ -337,7 +340,7 @@ export const PurchaseDashboardPage: React.FC = () => {
                 </div>
               ))
             ) : (
-              <div className="p-8 text-center text-slate-400">No quotation requests found.</div>
+              <div className="p-8 text-center text-slate-400">{t('No quotation requests found.')}</div>
             )}
           </div>
         </div>
@@ -348,13 +351,13 @@ export const PurchaseDashboardPage: React.FC = () => {
         <div className="bg-white dark:bg-navy-800 rounded-xl border border-slate-200 dark:border-navy-700 p-6 shadow-xs">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-              Key Strategic Suppliers & Spend
+              {t('Key Strategic Suppliers & Spend')}
             </h2>
             <button
               onClick={() => navigate('/purchase/suppliers')}
               className="text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
             >
-              All suppliers <ArrowRight size={12} />
+              {t('All suppliers')} <ArrowRight size={12} />
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
@@ -375,7 +378,7 @@ export const PurchaseDashboardPage: React.FC = () => {
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 font-mono">
                   {Number(s.totalPurchaseSpend).toLocaleString()} ETB
                 </p>
-                <p className="text-[10px] text-slate-400">{s.totalOrdersCount || 0} orders fulfilled</p>
+                <p className="text-[10px] text-slate-400">{t('{n} orders fulfilled', { n: s.totalOrdersCount || 0 })}</p>
               </div>
             ))}
           </div>

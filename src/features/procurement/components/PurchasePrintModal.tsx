@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { Printer, X } from 'lucide-react';
+import { useP } from '../i18n';
 
 interface PrintModalProps {
   isOpen: boolean;
@@ -56,6 +57,7 @@ export const PurchasePrintModal: React.FC<PrintModalProps> = ({
   terms,
 }) => {
   const printRef = useRef<HTMLDivElement>(null);
+  const t = useP();
 
   if (!isOpen) return null;
 
@@ -75,7 +77,7 @@ export const PurchasePrintModal: React.FC<PrintModalProps> = ({
         {/* Modal Controls Bar (Hidden during print) */}
         <div className="flex items-center justify-between px-6 py-3 bg-slate-900 text-white print:hidden">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-sm tracking-wide">Document Preview & Print</span>
+            <span className="font-semibold text-sm tracking-wide">{t('Document Preview & Print')}</span>
             <span className="text-xs bg-blue-600 px-2 py-0.5 rounded font-mono">{documentNumber}</span>
           </div>
           <div className="flex items-center gap-3">
@@ -84,7 +86,7 @@ export const PurchasePrintModal: React.FC<PrintModalProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-medium transition-colors shadow-sm"
             >
               <Printer size={14} />
-              Print / Save as PDF
+              {t('Print / Save as PDF')}
             </button>
             <button
               onClick={onClose}
@@ -106,7 +108,7 @@ export const PurchasePrintModal: React.FC<PrintModalProps> = ({
                 </div>
                 <div>
                   <h1 className="text-xl font-bold tracking-tight text-slate-900">VITAL SECURITY PLC</h1>
-                  <p className="text-xs text-slate-500">Integrated Security & ERP Solutions</p>
+                  <p className="text-xs text-slate-500">{t('Integrated Security & ERP Solutions')}</p>
                 </div>
               </div>
               <div className="text-xs text-slate-600 mt-3 space-y-0.5">
@@ -121,9 +123,9 @@ export const PurchasePrintModal: React.FC<PrintModalProps> = ({
                 {title}
               </span>
               <p className="text-sm font-mono font-bold text-blue-700">{documentNumber}</p>
-              <p className="text-xs text-slate-500 mt-1">Date: {formattedDate}</p>
-              <p className="text-xs text-slate-500">Payment Terms: {paymentTerms}</p>
-              <p className="text-xs text-slate-500">Delivery Terms: {deliveryTerms}</p>
+              <p className="text-xs text-slate-500 mt-1">{t('Date:')} {formattedDate}</p>
+              <p className="text-xs text-slate-500">{t('Payment Terms:')} {paymentTerms}</p>
+              <p className="text-xs text-slate-500">{t('Delivery Terms:')} {deliveryTerms}</p>
             </div>
           </div>
 
@@ -131,23 +133,23 @@ export const PurchasePrintModal: React.FC<PrintModalProps> = ({
           <div className="grid grid-cols-2 gap-6 p-4 rounded-lg bg-slate-50 border border-slate-100 mb-6 text-xs">
             <div>
               <span className="font-bold text-slate-700 uppercase tracking-wider block mb-1 text-[11px]">
-                Vendor / Supplier
+                {t('Vendor / Supplier')}
               </span>
               <p className="font-semibold text-sm text-slate-900">{supplier.name}</p>
-              {supplier.code && <p className="text-slate-500">Supplier Code: {supplier.code}</p>}
-              {supplier.tin && <p className="text-slate-500">TIN: {supplier.tin}</p>}
+              {supplier.code && <p className="text-slate-500">{t('Supplier Code:')} {supplier.code}</p>}
+              {supplier.tin && <p className="text-slate-500">{t('TIN:')} {supplier.tin}</p>}
               {supplier.address && <p className="text-slate-600">{supplier.address}</p>}
-              {supplier.phone && <p className="text-slate-600">Tel: {supplier.phone}</p>}
-              {supplier.email && <p className="text-slate-600">Email: {supplier.email}</p>}
+              {supplier.phone && <p className="text-slate-600">{t('Tel:')} {supplier.phone}</p>}
+              {supplier.email && <p className="text-slate-600">{t('Email:')} {supplier.email}</p>}
             </div>
 
             <div>
               <span className="font-bold text-slate-700 uppercase tracking-wider block mb-1 text-[11px]">
-                Ship / Deliver To
+                {t('Ship / Deliver To')}
               </span>
               <p className="font-semibold text-sm text-slate-900">Vital Security Logistics</p>
               <p className="text-slate-600 mt-0.5">{deliveryAddress}</p>
-              <p className="text-slate-500 mt-2">Currency: <span className="font-semibold text-slate-900">{currency}</span></p>
+              <p className="text-slate-500 mt-2">{t('Currency:')} <span className="font-semibold text-slate-900">{currency}</span></p>
             </div>
           </div>
 
@@ -157,12 +159,12 @@ export const PurchasePrintModal: React.FC<PrintModalProps> = ({
               <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200 uppercase tracking-wider text-[10px]">
                 <tr>
                   <th className="py-2.5 px-3 w-10 text-center">#</th>
-                  <th className="py-2.5 px-3">Description</th>
-                  <th className="py-2.5 px-3 text-right w-16">Qty</th>
-                  <th className="py-2.5 px-3 text-center w-16">UOM</th>
-                  <th className="py-2.5 px-3 text-right w-24">Unit Price</th>
-                  <th className="py-2.5 px-3 text-right w-16">Disc %</th>
-                  <th className="py-2.5 px-3 text-right w-28">Amount ({currency})</th>
+                  <th className="py-2.5 px-3">{t('Description')}</th>
+                  <th className="py-2.5 px-3 text-right w-16">{t('Qty')}</th>
+                  <th className="py-2.5 px-3 text-center w-16">{t('UOM')}</th>
+                  <th className="py-2.5 px-3 text-right w-24">{t('Unit Price')}</th>
+                  <th className="py-2.5 px-3 text-right w-16">{t('Disc %')}</th>
+                  <th className="py-2.5 px-3 text-right w-28">{t('Amount ({currency})', { currency })}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -187,21 +189,21 @@ export const PurchasePrintModal: React.FC<PrintModalProps> = ({
           <div className="flex justify-end mb-8">
             <div className="w-64 space-y-1.5 text-xs text-slate-600">
               <div className="flex justify-between py-1 border-b border-slate-100">
-                <span>Subtotal:</span>
+                <span>{t('Subtotal:')}</span>
                 <span className="font-mono text-slate-900">{subtotal.toLocaleString('en-US', { minimumFractionDigits: 2 })} {currency}</span>
               </div>
               {totalDiscount > 0 && (
                 <div className="flex justify-between py-1 border-b border-slate-100 text-rose-600">
-                  <span>Discount:</span>
+                  <span>{t('Discount:')}</span>
                   <span className="font-mono">-{totalDiscount.toLocaleString('en-US', { minimumFractionDigits: 2 })} {currency}</span>
                 </div>
               )}
               <div className="flex justify-between py-1 border-b border-slate-100">
-                <span>VAT / Tax (15%):</span>
+                <span>{t('VAT / Tax (15%):')}</span>
                 <span className="font-mono text-slate-900">{totalTax.toLocaleString('en-US', { minimumFractionDigits: 2 })} {currency}</span>
               </div>
               <div className="flex justify-between py-2 border-t-2 border-slate-900 font-bold text-sm text-slate-900">
-                <span>Grand Total:</span>
+                <span>{t('Grand Total:')}</span>
                 <span className="font-mono text-blue-700">{grandTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })} {currency}</span>
               </div>
             </div>
@@ -212,13 +214,13 @@ export const PurchasePrintModal: React.FC<PrintModalProps> = ({
             <div className="p-4 bg-slate-50 rounded border border-slate-200/80 mb-8 text-[11px] text-slate-600 space-y-2">
               {notes && (
                 <div>
-                  <span className="font-bold text-slate-800">Special Instructions / Notes: </span>
+                  <span className="font-bold text-slate-800">{t('Special Instructions / Notes:')} </span>
                   <span>{notes}</span>
                 </div>
               )}
               {terms && (
                 <div>
-                  <span className="font-bold text-slate-800 block mb-0.5">Terms & Conditions:</span>
+                  <span className="font-bold text-slate-800 block mb-0.5">{t('Terms & Conditions:')}</span>
                   <p className="whitespace-pre-line text-slate-500">{terms}</p>
                 </div>
               )}
@@ -229,15 +231,15 @@ export const PurchasePrintModal: React.FC<PrintModalProps> = ({
           <div className="grid grid-cols-3 gap-8 pt-8 border-t border-slate-200 text-xs text-center text-slate-500 mt-12">
             <div>
               <div className="h-14 border-b border-dashed border-slate-300"></div>
-              <p className="mt-2 font-medium text-slate-700">Prepared By (Purchaser)</p>
+              <p className="mt-2 font-medium text-slate-700">{t('Prepared By (Purchaser)')}</p>
             </div>
             <div>
               <div className="h-14 border-b border-dashed border-slate-300"></div>
-              <p className="mt-2 font-medium text-slate-700">Department / Finance Approval</p>
+              <p className="mt-2 font-medium text-slate-700">{t('Department / Finance Approval')}</p>
             </div>
             <div>
               <div className="h-14 border-b border-dashed border-slate-300"></div>
-              <p className="mt-2 font-medium text-slate-700">Vendor Acceptance</p>
+              <p className="mt-2 font-medium text-slate-700">{t('Vendor Acceptance')}</p>
             </div>
           </div>
         </div>

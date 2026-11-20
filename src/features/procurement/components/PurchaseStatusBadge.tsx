@@ -1,4 +1,5 @@
 import React from 'react';
+import { statusLabel, usePLang } from '../i18n';
 
 interface StatusBadgeProps {
   status: string;
@@ -6,6 +7,8 @@ interface StatusBadgeProps {
 }
 
 export const PurchaseStatusBadge: React.FC<StatusBadgeProps> = ({ status, size = 'sm' }) => {
+  const lang = usePLang();
+
   const getStyle = (s: string) => {
     switch (s?.toUpperCase()) {
       case 'DRAFT':
@@ -41,11 +44,6 @@ export const PurchaseStatusBadge: React.FC<StatusBadgeProps> = ({ status, size =
     }
   };
 
-  const formatText = (s: string) => {
-    if (!s) return '';
-    return s.replace(/_/g, ' ');
-  };
-
   const sizeClasses = size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-3 py-1 text-sm font-medium';
 
   return (
@@ -54,7 +52,7 @@ export const PurchaseStatusBadge: React.FC<StatusBadgeProps> = ({ status, size =
         status
       )} ${sizeClasses}`}
     >
-      {formatText(status)}
+      {statusLabel(lang, status)}
     </span>
   );
 };

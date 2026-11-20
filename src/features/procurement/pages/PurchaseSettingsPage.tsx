@@ -11,13 +11,25 @@ import {
   FileCheck,
   CheckCircle,
 } from 'lucide-react';
+import { useP } from '../i18n';
+
+type ApprovalThreshold = { minAmount: number; maxAmount: number | null; requiredRoles: string[] };
+type PurchaseSettingsForm = {
+  defaultCurrency: string;
+  defaultPaymentTerms: string;
+  defaultDeliveryTerms: string;
+  approvalThresholds: ApprovalThreshold[];
+  numberingSequences: { rfqPrefix: string; poPrefix: string; grnPrefix: string; billPrefix: string };
+  companyBranding: { companyName: string; address: string; phone: string; email: string; tinNumber: string; logoUrl: string };
+};
 
 export const PurchaseSettingsPage: React.FC = () => {
+  const t = useP();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
 
-  const [settings, setSettings] = useState({
+  const [settings, setSettings] = useState<PurchaseSettingsForm>({
     defaultCurrency: 'ETB',
     defaultPaymentTerms: 'NET_30',
     defaultDeliveryTerms: 'EXW',
@@ -46,17 +58,29 @@ export const PurchaseSettingsPage: React.FC = () => {
     setLoading(true);
     try {
       const res = await api.get('/v2/procurement/settings');
-      if (res.data.success && res.data.data) {
+      const d = res.data.success && res.data.data;
+      if (d) {
+        // Backend model: approvalTiers / next*Seq / standardVatPercent / company*.
         setSettings({
-          ...settings,
-          ...res.data.data,
+          defaultCurrency: d.defaultCurrency || 'ETB',
+          defaultPaymentTerms: d.defaultPaymentTerms || 'NET_30',
+          defaultDeliveryTerms: d.defaultDeliveryTerms || 'EXW',
+          approvalThresholds: (d.approvalTiers || []).map((tier: any) => ({
+            minAmount: tier.minAmount ?? 0,
+            maxAmount: tier.maxAmount ?? null,
+            requiredRoles: tier.requiredRoles || [],
+          })),
           numberingSequences: {
             ...settings.numberingSequences,
-            ...(res.data.data.numberingSequences || {}),
+            ...(d.numberingSequences || {}),
           },
           companyBranding: {
             ...settings.companyBranding,
-            ...(res.data.data.companyBranding || {}),
+            companyName: d.companyName ?? settings.companyBranding.companyName,
+            tinNumber: d.companyTin ?? settings.companyBranding.tinNumber,
+            email: d.companyEmail ?? settings.companyBranding.email,
+            phone: d.companyPhone ?? settings.companyBranding.phone,
+            address: d.companyAddress ?? settings.companyBranding.address,
           },
         });
       }
@@ -76,13 +100,32 @@ export const PurchaseSettingsPage: React.FC = () => {
     setSaving(true);
     setSuccessMsg('');
     try {
-      const res = await api.put('/v2/procurement/settings', settings);
+      // Send the shape the API stores; UI-only fields (numbering prefixes,
+      // delivery terms) have no backend field and are left out.
+      const payload = {
+        defaultCurrency: settings.defaultCurrency,
+        defaultPaymentTerms: settings.defaultPaymentTerms,
+        approvalTiers: settings.approvalThresholds.map((tier, idx) => ({
+          tierNumber: idx + 1,
+          name: `Approval Tier ${idx + 1}`,
+          minAmount: Number(tier.minAmount) || 0,
+          maxAmount: tier.maxAmount === null || tier.maxAmount === undefined ? null : Number(tier.maxAmount),
+          requiredRoles: tier.requiredRoles,
+        })),
+        companyName: settings.companyBranding.companyName,
+        companyTin: settings.companyBranding.tinNumber,
+        companyEmail: settings.companyBranding.email,
+        companyPhone: settings.companyBranding.phone,
+        companyAddress: settings.companyBranding.address,
+      };
+      const res = await api.put('/v2/procurement/settings', payload);
       if (res.data.success) {
-        setSuccessMsg('Purchasing settings updated successfully!');
+        if (res.data.data) setSettings((prev) => ({ ...prev, defaultCurrency: res.data.data.defaultCurrency, defaultPaymentTerms: res.data.data.defaultPaymentTerms }));
+        setSuccessMsg(t('Purchasing settings updated successfully!'));
         setTimeout(() => setSuccessMsg(''), 4000);
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to save settings');
+      alert(err.response?.data?.message || t('Failed to save settings'));
     } finally {
       setSaving(false);
     }
@@ -118,10 +161,10 @@ export const PurchaseSettingsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <Settings className="w-7 h-7 text-indigo-600" />
-            Purchasing Configuration & Approval Rules
+            {t('Purchasing Configuration & Approval Rules')}
           </h1>
           <p className="text-sm text-slate-500 dark:text-navy-400 mt-1">
-            Configure approval tiers (FRD section 11), document sequence prefixes, and company PO print branding
+            {t('Configure approval tiers (FRD section 11), document sequence prefixes, and company PO print branding')}
           </p>
         </div>
 
@@ -131,7 +174,7 @@ export const PurchaseSettingsPage: React.FC = () => {
           className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold transition shadow-sm disabled:opacity-50"
         >
           <Save className="w-4 h-4" />
-          {saving ? 'Saving...' : 'Save Configuration'}
+          {saving ? t('Saving...') : t('Save Configuration')}
         </button>
       </div>
 
@@ -149,7 +192,7 @@ export const PurchaseSettingsPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <Shield className="w-5 h-5 text-indigo-600" />
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Multi-Tier PO Approval Thresholds (FRD Section 11)
+                {t('Multi-Tier PO Approval Thresholds (FRD Section 11)')}
               </h2>
             </div>
             <button
@@ -158,12 +201,14 @@ export const PurchaseSettingsPage: React.FC = () => {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-indigo-200 text-indigo-600 dark:border-indigo-800 dark:text-indigo-400 hover:bg-indigo-50 rounded-lg text-xs font-semibold"
             >
               <Plus className="w-3.5 h-3.5" />
-              Add Threshold Tier
+              {t('Add Threshold Tier')}
             </button>
           </div>
 
           <p className="text-xs text-slate-500 dark:text-navy-400">
-            Define mandatory sign-off escalation policies based on purchase value in {settings.defaultCurrency}. Orders within tier ranges require the listed roles before release.
+            {t('Define mandatory sign-off escalation policies based on purchase value in {currency}. Orders within tier ranges require the listed roles before release.', {
+              currency: settings.defaultCurrency,
+            })}
           </p>
 
           <div className="space-y-3">
@@ -173,7 +218,7 @@ export const PurchaseSettingsPage: React.FC = () => {
                 className="p-4 border border-slate-200 dark:border-navy-700 rounded-xl grid grid-cols-12 gap-3 items-center bg-slate-50/50 dark:bg-navy-900/40"
               >
                 <div className="col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">Min Amount (ETB)</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">{t('Min Amount (ETB)')}</label>
                   <input
                     type="number"
                     value={tier.minAmount}
@@ -187,13 +232,14 @@ export const PurchaseSettingsPage: React.FC = () => {
                 </div>
 
                 <div className="col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">Max Amount (ETB)</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">{t('Max Amount (ETB)')}</label>
                   <input
                     type="number"
-                    value={tier.maxAmount}
+                    value={tier.maxAmount ?? ''}
+                    placeholder={t('No limit')}
                     onChange={(e) => {
                       const updated = [...settings.approvalThresholds];
-                      updated[idx].maxAmount = Number(e.target.value);
+                      updated[idx].maxAmount = e.target.value === '' ? null : Number(e.target.value);
                       setSettings({ ...settings, approvalThresholds: updated });
                     }}
                     className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 dark:border-navy-600 rounded bg-white dark:bg-navy-800 text-slate-900 dark:text-white"
@@ -201,7 +247,7 @@ export const PurchaseSettingsPage: React.FC = () => {
                 </div>
 
                 <div className="col-span-5">
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">Required Approver Roles (Comma-separated)</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">{t('Required Approver Roles (Comma-separated)')}</label>
                   <input
                     type="text"
                     value={tier.requiredRoles.join(', ')}
@@ -236,14 +282,14 @@ export const PurchaseSettingsPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <Building className="w-5 h-5 text-indigo-600" />
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              Company Branding & PO Header Information (FRD Section 12)
+              {t('Company Branding & PO Header Information (FRD Section 12)')}
             </h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                Company Legal Name
+                {t('Company Legal Name')}
               </label>
               <input
                 type="text"
@@ -260,7 +306,7 @@ export const PurchaseSettingsPage: React.FC = () => {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                Tax Identification Number (TIN)
+                {t('Tax Identification Number (TIN)')}
               </label>
               <input
                 type="text"
@@ -277,7 +323,7 @@ export const PurchaseSettingsPage: React.FC = () => {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                Email Address
+                {t('Email Address')}
               </label>
               <input
                 type="email"
@@ -294,7 +340,7 @@ export const PurchaseSettingsPage: React.FC = () => {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                Telephone Numbers
+                {t('Telephone Numbers')}
               </label>
               <input
                 type="text"
@@ -311,7 +357,7 @@ export const PurchaseSettingsPage: React.FC = () => {
 
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                Physical Office Address
+                {t('Physical Office Address')}
               </label>
               <input
                 type="text"
@@ -334,54 +380,48 @@ export const PurchaseSettingsPage: React.FC = () => {
           <div className="bg-white dark:bg-navy-800 p-6 rounded-xl border border-slate-200 dark:border-navy-700 shadow-sm space-y-4">
             <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Layers className="w-5 h-5 text-indigo-600" />
-              Default Procurement Terms
+              {t('Default Procurement Terms')}
             </h2>
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                  Default Currency
-                </label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">{t('Default Currency')}</label>
                 <select
                   value={settings.defaultCurrency}
                   onChange={(e) => setSettings({ ...settings, defaultCurrency: e.target.value })}
                   className="w-full px-3 py-2 text-xs border border-slate-300 dark:border-navy-600 rounded-lg bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
                 >
-                  <option value="ETB">ETB (Ethiopian Birr)</option>
-                  <option value="USD">USD (US Dollar)</option>
-                  <option value="EUR">EUR (Euro)</option>
+                  <option value="ETB">{t('ETB (Ethiopian Birr)')}</option>
+                  <option value="USD">{t('USD (US Dollar)')}</option>
+                  <option value="EUR">{t('EUR (Euro)')}</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                  Default Payment Terms
-                </label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">{t('Default Payment Terms')}</label>
                 <select
                   value={settings.defaultPaymentTerms}
                   onChange={(e) => setSettings({ ...settings, defaultPaymentTerms: e.target.value })}
                   className="w-full px-3 py-2 text-xs border border-slate-300 dark:border-navy-600 rounded-lg bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
                 >
-                  <option value="IMMEDIATE">Immediate / Cash on Delivery</option>
-                  <option value="NET_15">Net 15 Days</option>
-                  <option value="NET_30">Net 30 Days</option>
-                  <option value="NET_60">Net 60 Days</option>
+                  <option value="IMMEDIATE">{t('Immediate / Cash on Delivery')}</option>
+                  <option value="NET_15">{t('Net 15 Days')}</option>
+                  <option value="NET_30">{t('Net 30 Days')}</option>
+                  <option value="NET_60">{t('Net 60 Days')}</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                  Default Incoterms / Delivery Terms
-                </label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">{t('Default Incoterms / Delivery Terms')}</label>
                 <select
                   value={settings.defaultDeliveryTerms}
                   onChange={(e) => setSettings({ ...settings, defaultDeliveryTerms: e.target.value })}
                   className="w-full px-3 py-2 text-xs border border-slate-300 dark:border-navy-600 rounded-lg bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
                 >
-                  <option value="EXW">EXW (Ex Works)</option>
-                  <option value="FOB">FOB (Free On Board)</option>
-                  <option value="CIF">CIF (Cost, Insurance & Freight)</option>
-                  <option value="DDP">DDP (Delivered Duty Paid)</option>
+                  <option value="EXW">{t('EXW (Ex Works)')}</option>
+                  <option value="FOB">{t('FOB (Free On Board)')}</option>
+                  <option value="CIF">{t('CIF (Cost, Insurance & Freight)')}</option>
+                  <option value="DDP">{t('DDP (Delivered Duty Paid)')}</option>
                 </select>
               </div>
             </div>
@@ -391,14 +431,12 @@ export const PurchaseSettingsPage: React.FC = () => {
           <div className="bg-white dark:bg-navy-800 p-6 rounded-xl border border-slate-200 dark:border-navy-700 shadow-sm space-y-4">
             <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <FileCheck className="w-5 h-5 text-indigo-600" />
-              Document Numbering Prefixes
+              {t('Document Numbering Prefixes')}
             </h2>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                  RFQ Prefix
-                </label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">{t('RFQ Prefix')}</label>
                 <input
                   type="text"
                   value={settings.numberingSequences.rfqPrefix}
@@ -413,9 +451,7 @@ export const PurchaseSettingsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                  Purchase Order Prefix
-                </label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">{t('Purchase Order Prefix')}</label>
                 <input
                   type="text"
                   value={settings.numberingSequences.poPrefix}
@@ -430,9 +466,7 @@ export const PurchaseSettingsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                  Goods Receipt (GRN) Prefix
-                </label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">{t('Goods Receipt (GRN) Prefix')}</label>
                 <input
                   type="text"
                   value={settings.numberingSequences.grnPrefix}
@@ -447,9 +481,7 @@ export const PurchaseSettingsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
-                  Supplier Bill (AP) Prefix
-                </label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">{t('Supplier Bill (AP) Prefix')}</label>
                 <input
                   type="text"
                   value={settings.numberingSequences.billPrefix}

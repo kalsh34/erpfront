@@ -10,9 +10,12 @@ import {
   X,
   Trash2,
 } from 'lucide-react';
+import { statusLabel, useP, usePLang } from '../i18n';
 import { PurchaseStatusBadge } from '../components/PurchaseStatusBadge';
 
 export const POListPage: React.FC = () => {
+  const t = useP();
+  const lang = usePLang();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -125,12 +128,12 @@ export const POListPage: React.FC = () => {
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.supplierId) {
-      alert('Please select a supplier');
+      alert(t('Please select a supplier'));
       return;
     }
     const hasValidLine = formData.lines.some((l) => l.productId && l.quantity > 0 && l.unitPrice > 0);
     if (!hasValidLine) {
-      alert('Please add at least one line with product, quantity, and unit price');
+      alert(t('Please add at least one line with product, quantity, and unit price'));
       return;
     }
 
@@ -143,7 +146,7 @@ export const POListPage: React.FC = () => {
       }
     } catch (err) {
       console.error('Failed to create Purchase Order:', err);
-      alert('Error creating Purchase Order. Please check inputs.');
+      alert(t('Error creating Purchase Order. Please check inputs.'));
     }
   };
 
@@ -154,10 +157,10 @@ export const POListPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2.5">
             <ShoppingCart className="text-blue-600" />
-            Purchase Orders (POs)
+            {t('Purchase Orders (POs)')}
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Official purchasing agreements, approval thresholds, revisions, and fulfillment tracking.
+            {t('Official purchasing agreements, approval thresholds, revisions, and fulfillment tracking.')}
           </p>
         </div>
         <button
@@ -165,7 +168,7 @@ export const POListPage: React.FC = () => {
           className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-500 transition-colors shadow-sm"
         >
           <Plus size={16} />
-          Create Direct PO
+          {t('Create Direct PO')}
         </button>
       </div>
 
@@ -175,7 +178,7 @@ export const POListPage: React.FC = () => {
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
             type="text"
-            placeholder="Search PO number, department..."
+            placeholder={t('Search PO number, department...')}
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -194,21 +197,21 @@ export const POListPage: React.FC = () => {
             }}
             className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-navy-700 bg-slate-50 dark:bg-navy-900 text-slate-700 dark:text-slate-200"
           >
-            <option value="">All Statuses</option>
-            <option value="DRAFT">Draft</option>
-            <option value="SUBMITTED">Submitted / Pending Approval</option>
-            <option value="APPROVED">Approved</option>
-            <option value="SENT_TO_VENDOR">Sent to Vendor</option>
-            <option value="PARTIALLY_RECEIVED">Partially Received</option>
-            <option value="FULLY_RECEIVED">Fully Received</option>
-            <option value="CLOSED">Closed</option>
-            <option value="REJECTED">Rejected</option>
+            <option value="">{t('All Statuses')}</option>
+            <option value="DRAFT">{t('Draft')}</option>
+            <option value="SUBMITTED">{t('Submitted / Pending Approval')}</option>
+            <option value="APPROVED">{t('Approved')}</option>
+            <option value="SENT_TO_VENDOR">{t('Sent to Vendor')}</option>
+            <option value="PARTIALLY_RECEIVED">{t('Partially Received')}</option>
+            <option value="FULLY_RECEIVED">{t('Fully Received')}</option>
+            <option value="CLOSED">{t('Closed')}</option>
+            <option value="REJECTED">{t('Rejected')}</option>
           </select>
 
           <button
             onClick={fetchOrders}
             className="p-2 border border-slate-200 dark:border-navy-700 hover:bg-slate-100 dark:hover:bg-navy-700 rounded-lg text-slate-600 dark:text-slate-300"
-            title="Refresh"
+            title={t('Refresh')}
           >
             <RefreshCw size={14} />
           </button>
@@ -221,21 +224,21 @@ export const POListPage: React.FC = () => {
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 dark:bg-navy-900/50 text-slate-600 dark:text-slate-300 font-semibold uppercase tracking-wider text-[11px] border-b border-slate-200 dark:border-navy-700">
               <tr>
-                <th className="py-3 px-4">PO Number</th>
-                <th className="py-3 px-4">Date</th>
-                <th className="py-3 px-4">Supplier</th>
-                <th className="py-3 px-4">Warehouse</th>
-                <th className="py-3 px-4">Approval Stage</th>
-                <th className="py-3 px-4 text-right">Grand Total</th>
-                <th className="py-3 px-4 text-center">Status</th>
-                <th className="py-3 px-4 text-right">Action</th>
+                <th className="py-3 px-4">{t('PO Number')}</th>
+                <th className="py-3 px-4">{t('Date')}</th>
+                <th className="py-3 px-4">{t('Supplier')}</th>
+                <th className="py-3 px-4">{t('Warehouse')}</th>
+                <th className="py-3 px-4">{t('Approval Stage')}</th>
+                <th className="py-3 px-4 text-right">{t('Grand Total')}</th>
+                <th className="py-3 px-4 text-center">{t('Status')}</th>
+                <th className="py-3 px-4 text-right">{t('Action')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-navy-700/60">
               {loading ? (
                 <tr>
                   <td colSpan={8} className="py-8 text-center text-slate-400">
-                    Loading purchase orders...
+                    {t('Loading purchase orders...')}
                   </td>
                 </tr>
               ) : orders.length > 0 ? (
@@ -252,7 +255,7 @@ export const POListPage: React.FC = () => {
                         </span>
                         {po.revisionNumber > 0 && (
                           <span className="font-mono text-[10px] text-amber-600 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.2 rounded font-medium">
-                            Rev {po.revisionNumber}
+                            {t('Rev {n}', { n: po.revisionNumber })}
                           </span>
                         )}
                       </div>
@@ -264,10 +267,10 @@ export const POListPage: React.FC = () => {
                       {po.supplierId?.name || '-'}
                     </td>
                     <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
-                      {po.warehouse || 'Central Warehouse'}
+                      {po.warehouse || t('Central Warehouse')}
                     </td>
                     <td className="py-3 px-4 text-slate-600 dark:text-slate-300 font-mono text-[11px]">
-                      {po.approvalStage || 'Active'}
+                      {po.approvalStage ? statusLabel(lang, po.approvalStage) : t('Active')}
                     </td>
                     <td className="py-3 px-4 text-right font-mono font-bold text-slate-900 dark:text-white">
                       {Number(po.grandTotal).toLocaleString()} {po.currency}
@@ -277,7 +280,7 @@ export const POListPage: React.FC = () => {
                     </td>
                     <td className="py-3 px-4 text-right">
                       <span className="text-blue-600 hover:text-blue-500 font-medium inline-flex items-center gap-1">
-                        View <ArrowRight size={12} />
+                        {t('View')} <ArrowRight size={12} />
                       </span>
                     </td>
                   </tr>
@@ -285,7 +288,7 @@ export const POListPage: React.FC = () => {
               ) : (
                 <tr>
                   <td colSpan={8} className="py-8 text-center text-slate-400">
-                    No purchase orders found.
+                    {t('No purchase orders found.')}
                   </td>
                 </tr>
               )}
@@ -301,7 +304,7 @@ export const POListPage: React.FC = () => {
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-navy-700 bg-slate-50 dark:bg-navy-900">
               <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
                 <ShoppingCart size={18} className="text-blue-600" />
-                Create Direct Purchase Order
+                {t('Create Direct Purchase Order')}
               </h3>
               <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-white">
                 <X size={18} />
@@ -312,7 +315,7 @@ export const POListPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Select Supplier / Vendor *
+                    {t('Select Supplier / Vendor *')}
                   </label>
                   <select
                     required
@@ -320,7 +323,7 @@ export const POListPage: React.FC = () => {
                     onChange={(e) => setFormData({ ...formData, supplierId: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-navy-600 bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
                   >
-                    <option value="">-- Choose Vendor --</option>
+                    <option value="">{t('-- Choose Vendor --')}</option>
                     {suppliers.map((s) => (
                       <option key={s._id} value={s._id}>
                         {s.name} ({s.code})
@@ -330,9 +333,7 @@ export const POListPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Department
-                  </label>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('Department')}</label>
                   <input
                     type="text"
                     value={formData.department}
@@ -343,7 +344,7 @@ export const POListPage: React.FC = () => {
 
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Delivery Warehouse
+                    {t('Delivery Warehouse')}
                   </label>
                   <input
                     type="text"
@@ -355,7 +356,7 @@ export const POListPage: React.FC = () => {
 
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Expected Delivery Date
+                    {t('Expected Delivery Date')}
                   </label>
                   <input
                     type="date"
@@ -370,14 +371,14 @@ export const POListPage: React.FC = () => {
               <div className="border-t border-slate-200 dark:border-navy-700 pt-4">
                 <div className="flex items-center justify-between mb-3">
                   <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
-                    Order Items
+                    {t('Order Items')}
                   </span>
                   <button
                     type="button"
                     onClick={handleAddLine}
                     className="inline-flex items-center gap-1 text-xs text-blue-600 hover:text-blue-500 font-medium"
                   >
-                    <Plus size={14} /> Add Item Line
+                    <Plus size={14} /> {t('Add Item Line')}
                   </button>
                 </div>
 
@@ -394,7 +395,7 @@ export const POListPage: React.FC = () => {
                           onChange={(e) => handleProductChange(idx, e.target.value)}
                           className="w-full px-2 py-1.5 rounded border border-slate-300 dark:border-navy-600 bg-white dark:bg-navy-800 text-slate-900 dark:text-white"
                         >
-                          <option value="">-- Choose Product --</option>
+                          <option value="">{t('-- Choose Product --')}</option>
                           {products.map((p) => (
                             <option key={p._id} value={p._id}>
                               {p.name} ({p.sku})
@@ -406,7 +407,7 @@ export const POListPage: React.FC = () => {
                       <div className="col-span-3">
                         <input
                           type="text"
-                          placeholder="Description"
+                          placeholder={t('Description')}
                           value={line.description}
                           onChange={(e) => handleLineFieldChange(idx, 'description', e.target.value)}
                           className="w-full px-2 py-1.5 rounded border border-slate-300 dark:border-navy-600 bg-white dark:bg-navy-800 text-slate-900 dark:text-white"
@@ -417,7 +418,7 @@ export const POListPage: React.FC = () => {
                         <input
                           type="number"
                           min="1"
-                          placeholder="Qty"
+                          placeholder={t('Qty')}
                           value={line.quantity}
                           onChange={(e) => handleLineFieldChange(idx, 'quantity', Number(e.target.value))}
                           className="w-full px-2 py-1.5 rounded border border-slate-300 dark:border-navy-600 bg-white dark:bg-navy-800 text-slate-900 dark:text-white"
@@ -429,7 +430,7 @@ export const POListPage: React.FC = () => {
                           type="number"
                           min="0"
                           step="0.01"
-                          placeholder="Unit Price"
+                          placeholder={t('Unit Price')}
                           value={line.unitPrice}
                           onChange={(e) => handleLineFieldChange(idx, 'unitPrice', Number(e.target.value))}
                           className="w-full px-2 py-1.5 rounded border border-slate-300 dark:border-navy-600 bg-white dark:bg-navy-800 text-slate-900 dark:text-white font-mono"
@@ -452,7 +453,7 @@ export const POListPage: React.FC = () => {
 
               <div>
                 <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Notes / Order Comments
+                  {t('Notes / Order Comments')}
                 </label>
                 <textarea
                   rows={2}
@@ -468,13 +469,13 @@ export const POListPage: React.FC = () => {
                   onClick={() => setIsModalOpen(false)}
                   className="px-4 py-2 border border-slate-200 dark:border-navy-700 rounded-lg text-slate-700 dark:text-slate-300"
                 >
-                  Cancel
+                  {t('Cancel')}
                 </button>
                 <button
                   type="submit"
                   className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-500 font-medium"
                 >
-                  Create Purchase Order
+                  {t('Create Purchase Order')}
                 </button>
               </div>
             </form>
