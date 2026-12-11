@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import api from '../../lib/api';
 import { Badge, Button, Card, FormField, LoadingSpinner, Select } from '../../components/ui';
 import { useT } from '../../i18n';
-import { fmtMoney, StaffBonusEntry, StaffOvertimeEntry, staffName } from './staffPayroll.types';
+import { fmtMoney, StaffBonusEntry, StaffOvertimeEntry, staffName, STAFF_OT_TYPES, staffOtLabel } from './staffPayroll.types';
 import { fullName } from '../../lib/personName';
 
 interface EmployeeOption { _id: string; employeeCode: string; firstName: string; lastName: string }
@@ -25,8 +25,9 @@ export function EntriesTab() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Overtime form
+  // Overtime form — the type picks the multiplier, so the pay follows the contract.
   const [otEmployee, setOtEmployee] = useState('');
+  const [otType, setOtType] = useState('NORMAL');
   const [otAmount, setOtAmount] = useState('');
   const [otHours, setOtHours] = useState('');
   // Bonus form
@@ -64,14 +65,16 @@ export function EntriesTab() {
     setError(null);
     setNotice(null);
     try {
+      const override = otAmount.trim() === '' ? null : Number(otAmount);
       await api.post('/staff-payroll/overtime', {
         employeeId: otEmployee,
         periodKey,
-        amount: Number(otAmount),
-        hours: otHours ? Number(otHours) : null,
+        type: otType,
+        hours: otHours.trim() === '' ? null : Number(otHours),
+        amountOverride: override,
       });
       setOtEmployee(''); setOtAmount(''); setOtHours('');
-      setNotice('Overtime saved.');
+      setNotice('Overtime saved. The amount is hours × the employee hourly rate × the type multiplier.');
       await loadAll();
     } catch (e) { setError(errMsg(e, 'Failed to save overtime')); }
   };
@@ -140,16 +143,26 @@ export function EntriesTab() {
           </div>
           <div className="p-5 space-y-3">
             {employeeSelect(otEmployee, setOtEmployee, t('spEmployee'))}
+            <FormField label="Overtime type">
+              <Select value={otType} onChange={(e) => setOtType(e.target.value)}>
+                {STAFF_OT_TYPES.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label} (×{o.multiplier})</option>
+                ))}
+              </Select>
+            </FormField>
             <div className="grid grid-cols-2 gap-3">
-              <FormField label={`${t('spAmount')} (ETB) *`}>
-                <input type="number" min="0" step="0.01" value={otAmount} onChange={(e) => setOtAmount(e.target.value)} className="v-input" placeholder="0.00" />
-              </FormField>
-              <FormField label={t('spHoursOptional')}>
+              <FormField label={`${t('spHours')} *`}>
                 <input type="number" min="0" step="0.5" value={otHours} onChange={(e) => setOtHours(e.target.value)} className="v-input" placeholder="—" />
               </FormField>
+              <FormField label={`${t('spAmount')} (ETB) — optional override`}>
+                <input type="number" min="0" step="0.01" value={otAmount} onChange={(e) => setOtAmount(e.target.value)} className="v-input" placeholder="leave empty" />
+              </FormField>
             </div>
+            <p className="text-xs text-muted">
+              Pay = hours × (contract wage ÷ 208) × {STAFF_OT_TYPES.find((o) => o.value === otType)?.multiplier ?? 1}. Enter an override only for an exception.
+            </p>
             <div className="flex justify-end">
-              <Button size="sm" onClick={saveOvertime} disabled={!otEmployee || !otAmount}><Plus size={14} className="mr-1" />{t('save')}</Button>
+              <Button size="sm" onClick={saveOvertime} disabled={!otEmployee || (!otHours.trim() && !otAmount.trim())}><Plus size={14} className="mr-1" />{t('save')}</Button>
             </div>
 
             {loading ? <LoadingSpinner /> : overtime.length === 0 ? (
@@ -157,14 +170,15 @@ export function EntriesTab() {
             ) : (
               <table className="w-full text-xs">
                 <thead><tr className="text-subtext border-b border-line">
-                  <th className="text-left py-2">{t('spEmployee')}</th><th className="text-right py-2">{t('spAmount')}</th><th className="text-right py-2">{t('spHours')}</th><th />
+                  <th className="text-left py-2">{t('spEmployee')}</th><th className="text-left py-2">Type</th><th className="text-right py-2">{t('spHours')}</th><th className="text-right py-2">{t('spAmount')}</th><th />
                 </tr></thead>
                 <tbody>
                   {overtime.map((o) => (
                     <tr key={o._id} className="border-b border-line last:border-0">
                       <td className="py-2 text-ink">{staffName(o.employeeId)}</td>
-                      <td className="py-2 text-right text-ink">{o.status === 'ACTIVE' ? fmtMoney(o.amount) : <s className="text-muted">{fmtMoney(o.amount)}</s>}</td>
+                      <td className="py-2 text-muted">{staffOtLabel(o.type)}{o.multiplier ? ` ×${o.multiplier}` : ''}</td>
                       <td className="py-2 text-right text-muted">{o.hours ?? '—'}</td>
+                      <td className="py-2 text-right text-ink">{o.status === 'ACTIVE' ? fmtMoney(o.amount) : <s className="text-muted">{fmtMoney(o.amount)}</s>}</td>
                       <td className="py-2 text-right">
                         {o.status === 'ACTIVE' && (
                           <button onClick={() => cancel('overtime', o._id)} className="text-danger-text hover:underline inline-flex items-center gap-1">

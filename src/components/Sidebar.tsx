@@ -1,5 +1,6 @@
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import api from '../lib/api';
 import { useAuthStore, can } from '../stores/authStore';
 import { UserRole } from '../types';
 import { ThemeToggle, LanguageToggle } from './ThemeToggle';
@@ -111,6 +112,7 @@ function getNavItems(opsAlerts: number, perms?: string[]): NavItem[] {
       ],
     },
     { path: '/settings', label: 'Administration', icon: <AdminIcon /> },
+    { path: '/sop', label: 'SOP Library', icon: <DocsIcon /> },
     ...(can(perms, 'report.read') ? [{ path: '/reports', label: 'Reports', icon: <ReportsIcon /> }] : []),
   ];
 }
@@ -133,10 +135,29 @@ export default function Sidebar() {
   const [hrOpen, setHrOpen] = useState(false);
   const [opsOpen, setOpsOpen] = useState(false);
 
+  // Live count of unacknowledged guard SOS alerts on the Operations badge.
+  const [opsAlerts, setOpsAlerts] = useState(0);
+  const canSeeSos = can(user?.permissions, 'sos.read');
+  useEffect(() => {
+    if (!canSeeSos) return;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await api.get('/sos/summary');
+        if (!cancelled) setOpsAlerts(res.data.data.open || 0);
+      } catch {
+        // Badge is best-effort; the SOS page remains the source of truth.
+      }
+    };
+    load();
+    const interval = setInterval(load, 30_000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, [canSeeSos]);
+
   if (!user) return null;
 
   const isGuard = user.role === UserRole.GUARD;
-  const navItems = isGuard ? getGuardNavItems() : getNavItems(0, user?.permissions);
+  const navItems = isGuard ? getGuardNavItems() : getNavItems(opsAlerts, user?.permissions);
   const isPayrollActive = location.pathname.startsWith('/guard-payroll') || location.pathname.startsWith('/staff-payroll');
   const isHrActive = location.pathname.startsWith('/employees') || location.pathname.startsWith('/staff-attendance') || location.pathname.startsWith('/departments');
   const isOpsActive = location.pathname.startsWith('/rotations') || location.pathname.startsWith('/attendance') || location.pathname === '/guards';

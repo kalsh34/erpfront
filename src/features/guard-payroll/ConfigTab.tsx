@@ -7,7 +7,10 @@ import { useT } from '../../i18n';
 import { fmtMoney } from './guardPayroll.types';
 
 interface ConfigShape {
-  transportPercent: number;
+  /** Transport per normal hour = basic hourly rate × this factor (0.25). */
+  transportMultiplier: number;
+  /** Deprecated stored value; payroll ignores it. */
+  transportPercent?: number;
   standardMonthlyHours: number;
   sundayStructuralHours: number;
   basicHourlyDivisor: number;
@@ -30,13 +33,30 @@ interface PensionRuleRow {
 
 interface SiteOption { _id: string; siteName: string; siteCode?: string }
 
+type SiteRateRole = 'GUARD_MALE' | 'GUARD_FEMALE' | 'SITE_LEADER' | 'SHIFT_LEADER' | 'SUPERVISOR';
+const SITE_RATE_ROLES: SiteRateRole[] = ['GUARD_MALE', 'GUARD_FEMALE', 'SITE_LEADER', 'SHIFT_LEADER', 'SUPERVISOR'];
+const roleLabelOf = (role: string, t: (k: any) => string) => {
+  switch (role) {
+    case 'GUARD_FEMALE': return t('gpRoleGuardFemale');
+    case 'SITE_LEADER': return t('gpRoleSiteLeader');
+    case 'SHIFT_LEADER': return t('gpRoleShiftLeader');
+    case 'SUPERVISOR': return t('gpRoleSupervisor');
+    default: return t('gpRoleGuardMale');
+  }
+};
+
 interface SiteRateRow {
   _id: string;
   siteId: SiteOption | string;
+  role?: 'GUARD_MALE' | 'GUARD_FEMALE' | 'SITE_LEADER' | 'SHIFT_LEADER' | 'SUPERVISOR' | 'GUARD';
   compensationAmount: number;
+  /** MANUAL rows carry entered prices; FORMULA rows derive them from the amount. */
+  rateMode?: 'FORMULA' | 'MANUAL';
+  rates?: { basicHourlyRate?: number | null; otRate?: number | null; transportAmount?: number | null } | null;
   effectiveFrom: string;
   isCurrent: boolean;
   formula?: {
+    transportMultiplier?: number | null;
     transportPercent?: number | null;
     standardMonthlyHours?: number | null;
     sundayStructuralHours?: number | null;
@@ -65,7 +85,7 @@ export function ConfigTab({ onError }: { onError: (msg: string | null) => void }
   // row (DB-enforced one-current-per-site).
   const [sites, setSites] = useState<SiteOption[]>([]);
   const [compRows, setCompRows] = useState<SiteRateRow[]>([]);
-  const [newRate, setNewRate] = useState({ siteId: '', amount: '', from: '' });
+  const [newRate, setNewRate] = useState({ siteId: '', role: 'GUARD_MALE' as SiteRateRole, amount: '', from: '' });
   const [savingRate, setSavingRate] = useState(false);
 
   const errMsg = (e: any) => e?.response?.data?.message || e?.message || 'Request failed';
@@ -102,7 +122,7 @@ export function ConfigTab({ onError }: { onError: (msg: string | null) => void }
     setSaving(true);
     try {
       await api.put('/guard-payroll/config', {
-        transportPercent: Number(config.transportPercent),
+        transportMultiplier: Number(config.transportMultiplier),
         standardMonthlyHours: Number(config.standardMonthlyHours),
         sundayStructuralHours: Number(config.sundayStructuralHours),
         basicHourlyDivisor: Number(config.basicHourlyDivisor),
@@ -160,11 +180,12 @@ export function ConfigTab({ onError }: { onError: (msg: string | null) => void }
     try {
       await api.post('/guard-payroll/compensations', {
         siteId: newRate.siteId,
+        role: newRate.role,
         compensationAmount: Number(newRate.amount),
         effectiveFrom: newRate.from,
         notes: 'Set from payroll settings',
       });
-      setNewRate({ siteId: '', amount: '', from: '' });
+      setNewRate({ siteId: '', role: 'GUARD_MALE', amount: '', from: '' });
       onError(null);
       await load();
     } catch (e) {
@@ -174,15 +195,22 @@ export function ConfigTab({ onError }: { onError: (msg: string | null) => void }
     }
   };
 
-  /** Current rate row per site id. */
-  const currentRateBySite = useMemo(() => {
+  /** Current rate row per (site, post) tier. */
+  const currentRateByTier = useMemo(() => {
     const map = new Map<string, SiteRateRow>();
     for (const row of compRows) {
       const sid = typeof row.siteId === 'object' ? row.siteId?._id : row.siteId;
-      if (row.isCurrent && sid) map.set(sid, row);
+      const role = (SITE_RATE_ROLES as string[]).includes(row.role || '') ? row.role as SiteRateRole : 'GUARD_MALE';
+      if (row.isCurrent && sid) map.set(`${sid}:${role}`, row);
     }
     return map;
   }, [compRows]);
+
+  /** Every site × the five tiers, so a missing rate is visible here too. */
+  const rateRows = useMemo(
+    () => sites.flatMap((s) => SITE_RATE_ROLES.map((role) => ({ site: s, role, row: currentRateByTier.get(`${s._id}:${role}`) }))),
+    [sites, currentRateByTier]
+  );
 
   const preview = useMemo(() => {
     if (!config) return null;
@@ -190,11 +218,10 @@ export function ConfigTab({ onError }: { onError: (msg: string | null) => void }
     if (!Number.isFinite(comp) || comp <= 0) return null;
     const otRate = comp / config.standardMonthlyHours;
     const sundayStructural = otRate * config.sundayStructuralHours;
-    const remaining = comp - sundayStructural;
-    const transport = (remaining * config.transportPercent) / 100;
-    const basic = remaining - transport;
+    const basic = comp - sundayStructural;
     const basicHourly = basic / config.basicHourlyDivisor;
-    return { otRate, sundayStructural, remaining, transport, basic, basicHourly };
+    const transport = basicHourly * config.transportMultiplier;
+    return { otRate, sundayStructural, remaining: basic, transport, basic, basicHourly };
   }, [config, previewComp]);
 
   if (loading) return <LoadingSpinner />;
@@ -214,11 +241,11 @@ export function ConfigTab({ onError }: { onError: (msg: string | null) => void }
               className="v-input w-full"
               type="number"
               min="0"
-              max="100"
-              step="0.5"
+              max="10"
+              step="0.01"
               disabled={!canEdit}
-              value={config.transportPercent}
-              onChange={(e) => setConfig({ ...config, transportPercent: Number(e.target.value) })}
+              value={config.transportMultiplier}
+              onChange={(e) => setConfig({ ...config, transportMultiplier: Number(e.target.value) })}
             />
           </FormField>
           <FormField label={t('gpStandardMonthlyHours')}>
@@ -274,7 +301,7 @@ export function ConfigTab({ onError }: { onError: (msg: string | null) => void }
               <span>OT: <b className="text-ink">{fmtMoney(preview.otRate)}</b></span>
               <span>Sunday ×32: <b className="text-ink">{fmtMoney(preview.sundayStructural)}</b></span>
               <span>Remaining: <b className="text-ink">{fmtMoney(preview.remaining)}</b></span>
-              <span>Transport: <b className="text-ink">{fmtMoney(preview.transport)}</b></span>
+              <span>Transport/hour: <b className="text-ink">{fmtMoney(preview.transport)}</b></span>
               <span>Basic: <b className="text-ink">{fmtMoney(preview.basic)}</b></span>
               <span>Hourly ÷{config.basicHourlyDivisor}: <b className="text-ink">{fmtMoney(preview.basicHourly)}</b></span>
             </div>
@@ -294,33 +321,44 @@ export function ConfigTab({ onError }: { onError: (msg: string | null) => void }
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-subtext">
                 <th className="px-3 py-2">{t('gpSite')}</th>
+                <th className="px-3 py-2">{t('gpRole')}</th>
                 <th className="px-3 py-2 text-right">{t('gpCompensation')}</th>
                 <th className="px-3 py-2 text-right">{t('gpOtRate')}</th>
                 <th className="px-3 py-2">{t('gpEffectiveFrom')}</th>
               </tr>
             </thead>
             <tbody>
-              {sites.map((s) => {
-                const row = currentRateBySite.get(s._id);
-                return (
-                  <tr key={s._id} className="border-b border-line">
-                    <td className="px-3 py-2 font-medium text-ink">{s.siteName}{s.siteCode ? <span className="text-xs text-subtext ml-1.5">({s.siteCode})</span> : null}</td>
-                    <td className="px-3 py-2 text-right font-semibold">{row ? row.compensationAmount.toLocaleString() : <span className="text-danger-text text-xs">{t('gpNoRate')}</span>}</td>
-                    <td className="px-3 py-2 text-right text-muted">{row ? (row.compensationAmount / (row.formula?.standardMonthlyHours || config?.standardMonthlyHours || 240)).toFixed(2) : '—'}</td>
-                    <td className="px-3 py-2 text-muted">{row ? new Date(row.effectiveFrom).toLocaleDateString() : '—'}</td>
-                  </tr>
-                );
-              })}
-              {sites.length === 0 && <tr><td colSpan={4} className="px-3 py-4 text-center text-muted">—</td></tr>}
+              {rateRows.map(({ site, role, row }) => (
+                <tr key={`${site._id}:${role}`} className="border-b border-line">
+                  <td className="px-3 py-2 font-medium text-ink">{site.siteName}{site.siteCode ? <span className="text-xs text-subtext ml-1.5">({site.siteCode})</span> : null}</td>
+                  <td className="px-3 py-2 text-muted">{roleLabelOf(role, t)}</td>
+                  <td className="px-3 py-2 text-right font-semibold">
+                    {row ? row.compensationAmount.toLocaleString() : <span className="text-danger-text text-xs">{t('gpNoRate')}</span>}
+                    {row?.rateMode === 'MANUAL' && <span className="ml-1.5"><Badge variant="info">{t('gpRateEnteredBadge')}</Badge></span>}
+                  </td>
+                  <td className="px-3 py-2 text-right text-muted">
+                    {row
+                      ? (row.rateMode === 'MANUAL' && row.rates?.otRate != null
+                        ? row.rates.otRate.toFixed(2)
+                        : (row.compensationAmount / (row.formula?.standardMonthlyHours || config?.standardMonthlyHours || 240)).toFixed(2))
+                      : '—'}
+                  </td>
+                  <td className="px-3 py-2 text-muted">{row ? new Date(row.effectiveFrom).toLocaleDateString() : '—'}</td>
+                </tr>
+              ))}
+              {rateRows.length === 0 && <tr><td colSpan={5} className="px-3 py-4 text-center text-muted">—</td></tr>}
             </tbody>
           </table>
         </div>
         {canEdit && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end border-t border-line pt-3">
+            <Select label={t('gpRole')} value={newRate.role} onChange={(e) => setNewRate({ ...newRate, role: e.target.value as SiteRateRole, siteId: '' })}>
+              {SITE_RATE_ROLES.map((r) => <option key={r} value={r}>{roleLabelOf(r, t)}</option>)}
+            </Select>
             <Select label={t('gpSite')} value={newRate.siteId} onChange={(e) => setNewRate({ ...newRate, siteId: e.target.value })}>
               <option value="">{t('gpSelectSite')}</option>
-              {sites.map((s) => (
-                <option key={s._id} value={s._id}>{s.siteName}{currentRateBySite.has(s._id) ? '' : ` — ${t('gpNoRate')}`}</option>
+              {sites.filter((s) => !currentRateByTier.has(`${s._id}:${newRate.role}`)).map((s) => (
+                <option key={s._id} value={s._id}>{s.siteName}</option>
               ))}
             </Select>
             <FormField label={t('gpCompensation')}>

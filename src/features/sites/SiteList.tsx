@@ -1176,7 +1176,14 @@ export function SiteList() {
             <label className="v-label v-label--required">Guard</label>
             <select
               value={assignGuardId}
-              onChange={(e) => setAssignGuardId(e.target.value)}
+              onChange={(e) => {
+                const id = e.target.value;
+                setAssignGuardId(id);
+                // A roster site leader defaults to the supervisor post (and its higher rate tier).
+                const picked: any = assignGuards.find((g) => g._id === id);
+                const position = picked?.profile?.position || picked?.position;
+                setAssignRole(position === 'SITE_LEADER' ? 'SUPERVISOR' : 'GUARD');
+              }}
               disabled={assignLoading}
               className="v-input cursor-pointer"
             >

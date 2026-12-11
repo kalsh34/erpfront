@@ -19,10 +19,10 @@ export interface StaffAttRow {
 export interface GuardAttRow {
   employeeId: string;
   source: 'MONTHLY' | 'DAILY' | 'NONE' | 'SNAPSHOT';
-  sites?: { siteId: string; siteName: string; isPrimary: boolean; normalHours: number; sundayHours: number; holidayHours: number }[];
+  sites?: { siteId: string; siteName: string; isPrimary: boolean; normalHours: number; sundayHours: number; otHours: number }[];
   normalHours: number;
-  holidayHours: number;
   sundayHours: number;
+  otHours: number;
   totalHours: number;
   standardMonthlyHours: number | null;
   percentageOfStandard: number | null;
@@ -115,8 +115,8 @@ export function AttendanceSummarySection({ kind, rows, daysInMonth, nameOf, onAd
                   <>
                     <th className="px-3 py-2.5 text-center">{t('attSource')}</th>
                     <th className="px-3 py-2.5 text-right">{t('attNormalH')}</th>
-                    <th className="px-3 py-2.5 text-right">{t('attHolidayH')}</th>
                     <th className="px-3 py-2.5 text-right">{t('attSundayH')}</th>
+                    <th className="px-3 py-2.5 text-right">OT</th>
                     <th className="px-3 py-2.5 text-right">{t('attTotalH')}</th>
                     <th className="px-3 py-2.5 text-right">{t('attOfStandard')}</th>
                   </>
@@ -144,7 +144,7 @@ export function AttendanceSummarySection({ kind, rows, daysInMonth, nameOf, onAd
                     <td className="px-4 py-2.5 font-medium text-ink">{nameOf(row.employeeId)}
                       {kind === 'GUARD' && <details className="mt-2 text-xs font-normal text-muted"><summary className="cursor-pointer">Site-level hours</summary>
                         {(row as GuardAttRow).sites?.map((s) => <div key={s.siteId} className="mt-1 border-l-2 border-line pl-2">
-                          <b>{s.siteName}</b> · {s.isPrimary ? 'Primary' : 'Additional'}<br />Normal {fmt(s.normalHours)}h · Sunday {fmt(s.sundayHours)}h · Holiday {fmt(s.holidayHours)}h
+                          <b>{s.siteName}</b> · {s.isPrimary ? 'Primary' : 'Additional'}<br />Normal {fmt(s.normalHours)}h · Sunday {fmt(s.sundayHours)}h · OT {fmt(s.otHours)}h
                         </div>)}
                       </details>}
                     </td>
@@ -156,8 +156,8 @@ export function AttendanceSummarySection({ kind, rows, daysInMonth, nameOf, onAd
                           </Badge>
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{fmt((row as GuardAttRow).normalHours)}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{fmt((row as GuardAttRow).holidayHours)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{fmt((row as GuardAttRow).sundayHours)}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{fmt((row as GuardAttRow).otHours)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums font-medium">{fmt((row as GuardAttRow).totalHours)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">
                           {(row as GuardAttRow).percentageOfStandard == null ? '—' : `${(row as GuardAttRow).percentageOfStandard}%`}

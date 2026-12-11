@@ -27,28 +27,36 @@ interface PayslipData {
     primarySite?: {
       name: string;
       code?: string;
+      role?: 'GUARD' | 'SUPERVISOR';
       normalHours: number;
       normalPay: number;
       sundayHours: number;
       sundayPay: number;
-      holidayHours: number;
-      holidayPay: number;
+      otHours: number;
+      otPay: number;
       transportPaid: number;
       compensationAmount?: number;
       basicHourlyRate?: number;
       otRate?: number;
       basicSalary?: number;
       transportPercent?: number;
+      /** Transport per normal hour = basic hourly rate × transportMultiplier. */
+      transportPerHour?: number;
+      transportMultiplier?: number;
+      /** MANUAL: rates were entered for the post instead of derived. */
+      rateMode?: 'FORMULA' | 'MANUAL';
+      rates?: { basicHourlyRate?: number; otRate?: number; transportAmount?: number } | null;
     };
     additionalSites?: {
       name: string;
       code?: string;
+      role?: 'GUARD_MALE' | 'GUARD_FEMALE' | 'SITE_LEADER' | 'SHIFT_LEADER' | 'SUPERVISOR' | 'GUARD';
       totalHours: number;
       compensationAmount?: number;
       otRate?: number;
       normalHours?: number;
       sundayHours?: number;
-      holidayHours?: number;
+      otHours?: number;
       siteEarnings: number;
     }[];
     // Staff
@@ -279,31 +287,37 @@ export default function PayslipModal({ isOpen, onClose, recordId, type }: Paysli
                   {type === 'GUARD' && data.earnings.primarySite ? (
                     <div className="space-y-2">
                       <p className="font-semibold text-slate-900">Primary: {data.earnings.primarySite.name}</p>
-                      <p className="text-slate-500">Agreed compensation: {formatETB(data.earnings.primarySite.compensationAmount)} · Basic: {formatETB(data.earnings.primarySite.basicSalary)}</p>
+                      <p className="text-slate-500">
+                        {data.earnings.primarySite.role === 'SUPERVISOR' ? 'Site leader rate' : 'Guard rate'} ·{' '}
+                        {data.earnings.primarySite.rateMode === 'MANUAL' ? 'Monthly value' : 'Agreed compensation'}:{' '}
+                        {formatETB(data.earnings.primarySite.compensationAmount)} · Basic: {formatETB(data.earnings.primarySite.basicSalary)}
+                      </p>
                       <p className="text-slate-500">Basic hourly: {data.earnings.primarySite.basicHourlyRate} · OT hourly: {data.earnings.primarySite.otRate}</p>
                       <div className="flex justify-between text-slate-600">
                         <span>Normal Hours ({data.earnings.primarySite.normalHours}h)</span>
                         <span className="font-mono font-medium text-slate-900">{formatETB(data.earnings.primarySite.normalPay)}</span>
                       </div>
+                      {data.earnings.primarySite.otPay > 0 && (
+                        <div className="flex justify-between text-slate-600">
+                          <span>OT ({data.earnings.primarySite.otHours}h)</span>
+                          <span className="font-mono font-medium text-slate-900">{formatETB(data.earnings.primarySite.otPay)}</span>
+                        </div>
+                      )}
                       {data.earnings.primarySite.sundayPay > 0 && (
                         <div className="flex justify-between text-slate-600">
-                          <span>Sunday OT ({data.earnings.primarySite.sundayHours}h)</span>
+                          <span>Sunday ({data.earnings.primarySite.sundayHours}h)</span>
                           <span className="font-mono font-medium text-slate-900">{formatETB(data.earnings.primarySite.sundayPay)}</span>
                         </div>
                       )}
-                      {data.earnings.primarySite.holidayPay > 0 && (
-                        <div className="flex justify-between text-slate-600">
-                          <span>Holiday OT ({data.earnings.primarySite.holidayHours}h)</span>
-                          <span className="font-mono font-medium text-slate-900">{formatETB(data.earnings.primarySite.holidayPay)}</span>
-                        </div>
-                      )}
                       <div className="flex justify-between text-slate-600">
-                        <span>Non-taxable Transport ({data.earnings.primarySite.transportPercent ?? '—'}%)</span>
+                        <span>
+                          {`Non-taxable Transport (${data.earnings.primarySite.normalHours ?? 0}h × ${data.earnings.primarySite.transportPerHour ?? 0})`}
+                        </span>
                         <span className="font-mono font-medium text-slate-900">{formatETB(data.earnings.primarySite.transportPaid)}</span>
                       </div>
                       {data.earnings.additionalSites?.map((s, idx) => (
                         <div key={idx} className="flex justify-between text-slate-600">
-                          <span>Additional: {s.name} ({s.totalHours}h × {s.otRate})<small className="block">Compensation {formatETB(s.compensationAmount)} · Normal {s.normalHours}h / Sunday {s.sundayHours}h / Holiday {s.holidayHours}h</small></span>
+                          <span>Additional: {s.name} ({s.totalHours}h × {s.otRate})<small className="block">{s.role === 'SITE_LEADER' ? 'Site leader rate' : s.role === 'SHIFT_LEADER' ? 'Shift leader rate' : s.role === 'SUPERVISOR' ? 'Supervisor rate' : s.role === 'GUARD_FEMALE' ? 'Female guard rate' : 'Male guard rate'} · Compensation {formatETB(s.compensationAmount)} · Normal {s.normalHours}h / Sunday {s.sundayHours}h / OT {s.otHours}h</small></span>
                           <span className="font-mono font-medium text-slate-900">{formatETB(s.siteEarnings)}</span>
                         </div>
                       ))}
@@ -390,7 +404,7 @@ export default function PayslipModal({ isOpen, onClose, recordId, type }: Paysli
 
               {type === 'GUARD' && <div className="rounded-lg border border-slate-200 p-3 text-xs space-y-1">
                 <p>Taxable earnings (all sites, transport excluded): <b>{formatETB(data.taxableEarnings)}</b></p>
-                <p>Pension base (primary normal + Sunday earnings): <b>{formatETB(data.pensionBase)}</b></p>
+                <p>Pension base (basic salary of the normal hours worked): <b>{formatETB(data.pensionBase)}</b></p>
                 <p>Payroll status: <b>{data.status}</b>{data.paymentRef ? ` · Recorded payment reference: ${data.paymentRef}` : ''}</p>
                 <p className="text-slate-500">Saved payroll snapshot. A bank CSV is payment instructions only; it does not prove bank execution.</p>
               </div>}

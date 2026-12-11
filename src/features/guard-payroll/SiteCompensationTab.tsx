@@ -5,41 +5,123 @@ import { Badge, Button, Card, FormField, LoadingSpinner, Select, InfoTooltip } f
 import { can, useAuthStore } from '../../stores/authStore';
 import { useT } from '../../i18n';
 
+/** Five rate tiers per site: the guard post splits by gender, then the three leader posts. */
+type Role = 'GUARD_MALE' | 'GUARD_FEMALE' | 'SITE_LEADER' | 'SHIFT_LEADER' | 'SUPERVISOR';
+const ROLES: Role[] = ['GUARD_MALE', 'GUARD_FEMALE', 'SITE_LEADER', 'SHIFT_LEADER', 'SUPERVISOR'];
+
+/** FORMULA derives every price from the agreed amount; MANUAL uses the prices as typed. */
+type RateMode = 'FORMULA' | 'MANUAL';
+
 interface SiteOption { _id: string; siteName: string; siteCode?: string }
 
 interface SiteFormula {
+  transportMultiplier?: number | null;
   transportPercent?: number | null;
   standardMonthlyHours?: number | null;
   sundayStructuralHours?: number | null;
   basicHourlyDivisor?: number | null;
 }
 
+interface EnteredRates {
+  basicHourlyRate?: number | null;
+  otRate?: number | null;
+}
+
 interface CompensationRow {
   _id: string;
   siteId: SiteOption | string;
+  /** Which post this agreed amount prices; legacy rows are the guard tier. */
+  role?: Role;
   compensationAmount: number;
+  /** How this post is priced. Rows written before rate modes existed are FORMULA. */
+  rateMode?: RateMode;
+  /** Prices the payroll officer typed — only read when rateMode is MANUAL. */
+  rates?: EnteredRates | null;
   effectiveFrom: string;
   effectiveTo?: string | null;
   isCurrent: boolean;
   notes?: string;
   formula?: SiteFormula;
   changeHistory?: { previousAmount: number; newAmount: number; reason?: string; changedAt: string }[];
+  /** Months whose payroll already left the editable states — this row can no longer be corrected. */
+  lockedPeriods?: string[];
 }
+
+interface EngineConfig {
+  transportMultiplier: number;
+  standardMonthlyHours: number;
+  sundayStructuralHours: number;
+  basicHourlyDivisor: number;
+}
+
+const DEFAULT_CONFIG: EngineConfig = {
+  transportMultiplier: 0.25,
+  standardMonthlyHours: 240,
+  sundayStructuralHours: 32,
+  basicHourlyDivisor: 208,
+};
+
+/** Text state for the two entered prices ('' = not supplied). */
+interface RateInputs {
+  basicHourlyRate: string;
+  otRate: string;
+}
+const BLANK_RATES: RateInputs = { basicHourlyRate: '', otRate: '' };
 
 const fmtDate = (d?: string | null) =>
   d
     ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
     : '—';
 
-const otRateOf = (amount: number, standardMonthlyHours?: number | null) =>
-  (amount / (standardMonthlyHours || 240)).toFixed(2);
+const fmtMoney = (n?: number | null) =>
+  n === undefined || n === null || !Number.isFinite(n)
+    ? '—'
+    : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const siteIdOf = (row: CompensationRow) => (typeof row.siteId === 'object' ? row.siteId?._id : row.siteId);
+/** Stored role → tier. Old 'GUARD' rows price the male-guard post. */
+const roleOf = (row: CompensationRow): Role => {
+  const r = row.role as string | undefined;
+  if (r && (ROLES as string[]).includes(r)) return r as Role;
+  return 'GUARD_MALE';
+};
+const modeOf = (row: CompensationRow): RateMode => (row.rateMode === 'MANUAL' ? 'MANUAL' : 'FORMULA');
+const tierKey = (siteId: string, role: Role) => `${siteId}:${role}`;
+
+/** Rates a row actually prices at, whether they were entered or derived. */
+function ratesOf(row: CompensationRow, config: EngineConfig) {
+  const d = {
+    transportMultiplier: row.formula?.transportMultiplier ?? config.transportMultiplier,
+    standardMonthlyHours: row.formula?.standardMonthlyHours ?? config.standardMonthlyHours,
+    sundayStructuralHours: row.formula?.sundayStructuralHours ?? config.sundayStructuralHours,
+    basicHourlyDivisor: row.formula?.basicHourlyDivisor ?? config.basicHourlyDivisor,
+  };
+  if (modeOf(row) === 'MANUAL' && row.rates) {
+    const basicHourlyRate = row.rates.basicHourlyRate ?? 0;
+    return {
+      otRate: row.rates.otRate ?? row.compensationAmount / d.standardMonthlyHours,
+      basicHourlyRate,
+      transport: basicHourlyRate * d.transportMultiplier,
+    };
+  }
+  const otRate = row.compensationAmount / d.standardMonthlyHours;
+  const basic = row.compensationAmount - otRate * d.sundayStructuralHours;
+  const basicHourlyRate = basic / d.basicHourlyDivisor;
+  return { otRate, basicHourlyRate, transport: basicHourlyRate * d.transportMultiplier };
+}
 
 /**
  * SITE COMPENSATION — the payroll rate source of truth, effective-dated.
  *
- * Finance edits by recording a NEW amount for a site: the previous current row
+ * Every site carries one row per POST: the normal guard rate and the site-leader
+ * rate. Each row is priced one of two ways:
+ *   FORMULA — the officer enters the agreed monthly compensation and the engine
+ *             derives OT rate, Sunday structural, transport and basic hourly.
+ *   MANUAL  — the officer enters the normal hour rate, the OT rate and the
+ *             transport amount directly; payroll uses them exactly as typed and
+ *             the monthly compensation is a calculated reference figure.
+ *
+ * Finance edits by recording a NEW amount for a tier: the previous current row
  * is retired the day before the new one starts and stays visible as history,
  * so past payroll records always trace back to the rate that was in force.
  */
@@ -50,46 +132,65 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
 
   const [sites, setSites] = useState<SiteOption[]>([]);
   const [rows, setRows] = useState<CompensationRow[]>([]);
+  const [config, setConfig] = useState<EngineConfig>(DEFAULT_CONFIG);
   const [loading, setLoading] = useState(true);
   const [siteFilter, setSiteFilter] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  // Update (edit) form — pre-filled from the current row of a site.
+  // Update (edit) form — pre-filled from the current row of one (site, role) tier.
+  const [editKey, setEditKey] = useState<string | null>(null);
+  /** Row being corrected in place; null = the tier has no rate yet, so saving adds one. */
+  const [editRowId, setEditRowId] = useState<string | null>(null);
+  const [editLocked, setEditLocked] = useState<string[]>([]);
   const [editSite, setEditSite] = useState<string | null>(null);
+  const [editRole, setEditRole] = useState<Role>('GUARD_MALE');
+  const [editMode, setEditMode] = useState<RateMode>('FORMULA');
   const [editAmount, setEditAmount] = useState('');
+  const [editRates, setEditRates] = useState<RateInputs>(BLANK_RATES);
   const [editFrom, setEditFrom] = useState('');
   const [editNotes, setEditNotes] = useState('');
-  // Optional per-site formula overrides ('' = use the global default).
-  const [editFormula, setEditFormula] = useState({ transportPercent: '', standardMonthlyHours: '', sundayStructuralHours: '', basicHourlyDivisor: '' });
+  // Optional per-tier formula overrides ('' = use the global default).
+  const [editFormula, setEditFormula] = useState({ transportMultiplier: '', standardMonthlyHours: '', sundayStructuralHours: '', basicHourlyDivisor: '' });
   const [saving, setSaving] = useState(false);
+  const [seeding, setSeeding] = useState(false);
   const [newSite, setNewSite] = useState('');
+  const [newRole, setNewRole] = useState<Role>('GUARD_MALE');
+  const [newMode, setNewMode] = useState<RateMode>('FORMULA');
   const [newAmount, setNewAmount] = useState('');
+  const [newRates, setNewRates] = useState<RateInputs>(BLANK_RATES);
   const [newFrom, setNewFrom] = useState('');
   const [notice, setNotice] = useState('');
 
-  const addCompensation = async () => {
-    setSaving(true);
-    setNotice('');
-    try {
-      await api.post('/guard-payroll/compensations', { siteId: newSite, compensationAmount: Number(newAmount), effectiveFrom: newFrom, notes: 'Initial agreed site compensation' });
-      setNewSite(''); setNewAmount(''); setNewFrom('');
-      await load();
-      setNotice('Site compensation saved. Review attendance and recalculate any editable payroll to apply it.');
-    } catch (e) { onError(errMsg(e)); }
-    finally { setSaving(false); }
+  const roleLabel = (role: Role) => {
+    switch (role) {
+      case 'GUARD_FEMALE': return t('gpRoleGuardFemale');
+      case 'SITE_LEADER': return t('gpRoleSiteLeader');
+      case 'SHIFT_LEADER': return t('gpRoleShiftLeader');
+      case 'SUPERVISOR': return t('gpRoleSupervisor');
+      default: return t('gpRoleGuardMale');
+    }
   };
-
   const errMsg = (e: any) => e?.response?.data?.message || e?.message || 'Request failed';
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [sitesRes, compRes] = await Promise.all([
+      const [sitesRes, compRes, configRes] = await Promise.all([
         api.get('/sites', { params: { limit: 1000 } }),
         api.get('/guard-payroll/compensations'),
+        api.get('/guard-payroll/config'),
       ]);
       setSites(sitesRes.data.data || []);
       setRows(compRes.data.data || []);
+      const cfg = configRes.data.data;
+      if (cfg) {
+        setConfig({
+          transportMultiplier: cfg.transportMultiplier ?? DEFAULT_CONFIG.transportMultiplier,
+          standardMonthlyHours: cfg.standardMonthlyHours ?? DEFAULT_CONFIG.standardMonthlyHours,
+          sundayStructuralHours: cfg.sundayStructuralHours ?? DEFAULT_CONFIG.sundayStructuralHours,
+          basicHourlyDivisor: cfg.basicHourlyDivisor ?? DEFAULT_CONFIG.basicHourlyDivisor,
+        });
+      }
       onError(null);
     } catch (e) {
       onError(errMsg(e));
@@ -102,81 +203,163 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
     load();
   }, [load]);
 
-  /** Current row per site (+ site names), sorted by site name. */
-  const currentBySite = useMemo(() => {
-    const siteNameById = new Map(sites.map((s) => [s._id, s.siteName]));
-    const current = new Map<string, { row: CompensationRow; siteName: string; siteCode?: string; historyCount: number }>();
+  /** Rows grouped per (site, role) tier. */
+  const rowsByTier = useMemo(() => {
+    const map = new Map<string, CompensationRow[]>();
     for (const row of rows) {
       const sid = siteIdOf(row);
       if (!sid) continue;
-      const site = sites.find((s) => s._id === sid);
-      const name = (typeof row.siteId === 'object' ? row.siteId?.siteName : '') || site?.siteName || siteNameById.get(sid) || '—';
-      if (row.isCurrent) {
-        current.set(sid, { row, siteName: name, siteCode: site?.siteCode, historyCount: 0 });
-      } else {
-        const entry = current.get(sid);
-        if (entry) entry.historyCount += 1;
-      }
+      const key = tierKey(sid, roleOf(row));
+      map.set(key, [...(map.get(key) || []), row]);
     }
-    // Sites with history but no current row still show (with their latest row).
-    for (const row of rows) {
-      const sid = siteIdOf(row);
-      if (!sid || current.has(sid)) continue;
-      const site = sites.find((s) => s._id === sid);
-      current.set(sid, {
-        row,
-        siteName: (typeof row.siteId === 'object' ? row.siteId?.siteName : '') || site?.siteName || '—',
-        siteCode: site?.siteCode,
-        historyCount: rows.filter((r) => siteIdOf(r) === sid).length - 1,
-      });
-    }
-    return Array.from(current.values()).sort((a, b) => a.siteName.localeCompare(b.siteName));
-  }, [rows, sites]);
+    return map;
+  }, [rows]);
 
-  const historyFor = (siteId: string) =>
-    rows
-      .filter((r) => siteIdOf(r) === siteId && !r.isCurrent)
+  const currentOf = (siteId: string, role: Role) =>
+    (rowsByTier.get(tierKey(siteId, role)) || []).find((r) => r.isCurrent) || null;
+
+  const historyFor = (siteId: string, role: Role) =>
+    (rowsByTier.get(tierKey(siteId, role)) || [])
+      .filter((r) => !r.isCurrent)
       .sort((a, b) => new Date(b.effectiveFrom).getTime() - new Date(a.effectiveFrom).getTime());
+
+  const tiers = useMemo(() => {
+    const visible = siteFilter ? sites.filter((s) => s._id === siteFilter) : sites;
+    return visible.flatMap((site) => ROLES.map((role) => ({ site, role })));
+  }, [sites, siteFilter]);
 
   const formulaPayload = () => {
     const f: SiteFormula = {};
     const asNumber = (v: string) => (v.trim() === '' ? undefined : Number(v));
-    if (editFormula.transportPercent.trim() !== '') f.transportPercent = asNumber(editFormula.transportPercent);
+    if (editFormula.transportMultiplier.trim() !== '') f.transportMultiplier = asNumber(editFormula.transportMultiplier);
     if (editFormula.standardMonthlyHours.trim() !== '') f.standardMonthlyHours = asNumber(editFormula.standardMonthlyHours);
     if (editFormula.sundayStructuralHours.trim() !== '') f.sundayStructuralHours = asNumber(editFormula.sundayStructuralHours);
     if (editFormula.basicHourlyDivisor.trim() !== '') f.basicHourlyDivisor = asNumber(editFormula.basicHourlyDivisor);
     return Object.keys(f).length ? f : undefined;
   };
 
-  const startEdit = (siteId: string, row: CompensationRow) => {
+  /** Both prices must be supplied together — payroll never falls back silently. */
+  const rateInputsValid = (r: RateInputs) =>
+    Number(r.basicHourlyRate) > 0 && Number(r.otRate) > 0;
+
+  const ratePayload = (r: RateInputs) => ({
+    basicHourlyRate: Number(r.basicHourlyRate),
+    otRate: Number(r.otRate),
+  });
+
+  /** Monthly value of the typed prices — shown for reference only, never sent. */
+  const monthlyPreview = (r: RateInputs) => {
+    const basic = Number(r.basicHourlyRate);
+    const ot = Number(r.otRate);
+    if (!(basic > 0) || !(ot > 0)) return '—';
+    const monthly = basic * config.basicHourlyDivisor + ot * config.sundayStructuralHours;
+    return `${fmtMoney(monthly)} + transport ${fmtMoney(basic * config.transportMultiplier)}/normal hour`;
+  };
+
+  /** Fill in the tiers that no site has yet: five rates for each active site. */
+  const seedTiers = async () => {
+    setSaving(true);
+    setSeeding(true);
+    setNotice('');
+    try {
+      const res = await api.post('/guard-payroll/compensations/seed-tiers');
+      const data = res.data?.data || {};
+      await load();
+      setNotice(`Rate tiers ready: ${data.created?.length ?? 0} created, ${data.skipped?.length ?? 0} already set${data.missingTemplate?.length ? `, ${data.missingTemplate.length} site(s) have no guard rate yet` : ''}.`);
+    } catch (e) { onError(errMsg(e)); }
+    finally { setSaving(false); setSeeding(false); }
+  };
+
+  const addCompensation = async () => {
+    setSaving(true);
+    setNotice('');
+    try {
+      const body: Record<string, unknown> = {
+        siteId: newSite,
+        role: newRole,
+        effectiveFrom: newFrom,
+        notes: `Initial ${roleLabel(newRole)} ${newMode === 'MANUAL' ? 'rates' : 'compensation'}`,
+      };
+      if (newMode === 'MANUAL') {
+        body.rateMode = 'MANUAL';
+        body.rates = ratePayload(newRates);
+      } else {
+        body.compensationAmount = Number(newAmount);
+      }
+      await api.post('/guard-payroll/compensations', body);
+      setNewSite(''); setNewAmount(''); setNewFrom(''); setNewRates(BLANK_RATES); setNewMode('FORMULA');
+      await load();
+      setNotice('Site rate saved. Review attendance and recalculate any editable payroll to apply it.');
+    } catch (e) { onError(errMsg(e)); }
+    finally { setSaving(false); }
+  };
+
+  const startEdit = (siteId: string, role: Role, row: CompensationRow | null) => {
+    setEditKey(tierKey(siteId, role));
+    setEditRowId(row?._id ?? null);
+    setEditLocked(row?.lockedPeriods || []);
     setEditSite(siteId);
-    setEditAmount(String(row.compensationAmount));
-    setEditFrom(new Date().toISOString().slice(0, 10));
-    setEditNotes('');
+    setEditRole(role);
+    setEditMode(row ? modeOf(row) : 'FORMULA');
+    setEditAmount(row ? String(row.compensationAmount) : '');
+    setEditRates(row?.rates
+      ? {
+          basicHourlyRate: row.rates.basicHourlyRate != null ? String(row.rates.basicHourlyRate) : '',
+          otRate: row.rates.otRate != null ? String(row.rates.otRate) : '',
+        }
+      : BLANK_RATES);
+    // Prefill the row's OWN date: saving an untouched form must be a no-op, not a new version.
+    setEditFrom(row ? row.effectiveFrom.slice(0, 10) : new Date().toISOString().slice(0, 10));
+    setEditNotes(row?.notes || '');
     setEditFormula({
-      transportPercent: row.formula?.transportPercent != null ? String(row.formula.transportPercent) : '',
-      standardMonthlyHours: row.formula?.standardMonthlyHours != null ? String(row.formula.standardMonthlyHours) : '',
-      sundayStructuralHours: row.formula?.sundayStructuralHours != null ? String(row.formula.sundayStructuralHours) : '',
-      basicHourlyDivisor: row.formula?.basicHourlyDivisor != null ? String(row.formula.basicHourlyDivisor) : '',
+      transportMultiplier: row?.formula?.transportMultiplier != null ? String(row.formula.transportMultiplier) : '',
+      standardMonthlyHours: row?.formula?.standardMonthlyHours != null ? String(row.formula.standardMonthlyHours) : '',
+      sundayStructuralHours: row?.formula?.sundayStructuralHours != null ? String(row.formula.sundayStructuralHours) : '',
+      basicHourlyDivisor: row?.formula?.basicHourlyDivisor != null ? String(row.formula.basicHourlyDivisor) : '',
     });
     setExpanded(null);
   };
 
   const saveEdit = async () => {
-    if (!editSite || !editAmount || !editFrom) return;
+    if (!editSite || !editFrom) return;
+    if (editMode === 'FORMULA' ? !editAmount : !rateInputsValid(editRates)) return;
+    if (editLocked.length) {
+      onError(`${t('gpRateLockedTooltip')} (${editLocked.join(', ')})`);
+      return;
+    }
+    const correctingRow = !!editRowId;
     setSaving(true);
     try {
-      await api.post('/guard-payroll/compensations', {
-        siteId: editSite,
-        compensationAmount: Number(editAmount),
+      const body: Record<string, unknown> = {
         effectiveFrom: editFrom,
-        notes: editNotes || undefined,
-        reason: editNotes || 'Same-day correction from Site Compensation tab',
-        formula: formulaPayload(),
-      });
-      setEditSite(null);
+        notes: editNotes,
+        reason: editNotes || `${roleLabel(editRole)} ${correctingRow ? 'correction' : 'setup'}`,
+      };
+      if (editMode === 'MANUAL') {
+        // Prices are the source; the divisors would only shape the reference value.
+        body.rateMode = 'MANUAL';
+        body.rates = ratePayload(editRates);
+        body.formula = null;
+      } else {
+        body.rateMode = 'FORMULA';
+        body.rates = null;
+        body.compensationAmount = Number(editAmount);
+        body.formula = formulaPayload() ?? null;
+      }
+      if (editRowId) {
+        // Correct the row the user already saved, in place — no new history version.
+        await api.patch(`/guard-payroll/compensations/${editRowId}`, body);
+      } else {
+        await api.post('/guard-payroll/compensations', { siteId: editSite, role: editRole, ...body });
+      }
+      setEditKey(null);
+      setEditRowId(null);
+      setEditLocked([]);
       onError(null);
       await load();
+      setNotice(correctingRow
+        ? t('gpRateUpdatedNotice')
+        : 'Site rate saved. Review attendance and recalculate any editable payroll to apply it.');
     } catch (e) {
       onError(errMsg(e));
     } finally {
@@ -193,22 +376,53 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
     }
   };
 
-  const visible = siteFilter ? currentBySite.filter((c) => siteIdOf(c.row) === siteFilter) : currentBySite;
-
   if (loading) return <LoadingSpinner />;
+
+  const addableSites = sites.filter((s) => !currentOf(s._id, newRole));
 
   return (
     <div className="space-y-4">
       {notice && <p role="status" className="rounded-lg border border-success-line bg-success-subtle p-3 text-sm text-success-text">{notice}</p>}
       {canEdit && <Card className="p-4">
-        <h3 className="text-sm font-semibold text-ink mb-3">Add site compensation</h3>
-        <p className="text-xs text-muted mb-3">Agreed guard compensation, not client billing or contract wage. Use the first day of a payroll month; mid-month rate changes require segmented payroll.</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
-          <Select aria-label="Site to configure" label="Site to configure" value={newSite} onChange={(e) => setNewSite(e.target.value)}><option value="">Select a site</option>{sites.filter(s => !rows.some(r => siteIdOf(r) === s._id)).map(s => <option key={s._id} value={s._id}>{s.siteName}</option>)}</Select>
-          <FormField label="Agreed compensation (ETB)"><input aria-label="Agreed compensation (ETB)" className="v-input" type="number" min="0.01" step="0.01" value={newAmount} onChange={e => setNewAmount(e.target.value)} /></FormField>
-          <FormField label="Effective start date"><input aria-label="Effective start date" className="v-input" type="date" value={newFrom} onChange={e => setNewFrom(e.target.value)} /></FormField>
-          <Button onClick={addCompensation} disabled={saving || !newSite || !(Number(newAmount) > 0) || !newFrom}>{saving ? 'Saving…' : 'Save compensation'}</Button>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+          <h3 className="text-sm font-semibold text-ink">Add site rate</h3>
+          <Button variant="secondary" onClick={seedTiers} disabled={saving || seeding} className="flex items-center gap-1.5">
+            <Plus size={13} />
+            {seeding ? 'Creating…' : t('gpSeedTiers')}
+          </Button>
         </div>
+        <p className="text-xs text-muted mb-3">Rates for ONE post (male guard, female guard, site leader, shift leader or supervisor), not client billing or contract wage. Use the first day of a payroll month; mid-month rate changes require segmented payroll. {t('gpSeedTiersHint')}</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+          <Select aria-label="Post priced by this rate" label="Post priced" value={newRole} onChange={(e) => { setNewRole(e.target.value as Role); setNewSite(''); }}>
+            {ROLES.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
+          </Select>
+          <Select aria-label="Site to configure" label="Site to configure" value={newSite} onChange={(e) => setNewSite(e.target.value)}><option value="">Select a site</option>{addableSites.map(s => <option key={s._id} value={s._id}>{s.siteName}</option>)}</Select>
+          <Select aria-label={t('gpRateMode')} label={t('gpRateMode')} value={newMode} onChange={(e) => setNewMode(e.target.value as RateMode)}>
+            <option value="FORMULA">{t('gpRateModeFormula')}</option>
+            <option value="MANUAL">{t('gpRateModeManual')}</option>
+          </Select>
+          {newMode === 'FORMULA' ? (
+            <FormField label="Agreed compensation (ETB)"><input aria-label="Agreed compensation (ETB)" className="v-input" type="number" min="0.01" step="0.01" value={newAmount} onChange={e => setNewAmount(e.target.value)} /></FormField>
+          ) : (
+            <>
+              <FormField label={t('gpRateNormalRate')}><input aria-label={t('gpRateNormalRate')} className="v-input" type="number" min="0.0001" step="0.0001" value={newRates.basicHourlyRate} onChange={e => setNewRates({ ...newRates, basicHourlyRate: e.target.value })} /></FormField>
+              <FormField label={t('gpRateOtRate')}><input aria-label={t('gpRateOtRate')} className="v-input" type="number" min="0.0001" step="0.0001" value={newRates.otRate} onChange={e => setNewRates({ ...newRates, otRate: e.target.value })} /></FormField>
+            </>
+          )}
+          <FormField label="Effective start date"><input aria-label="Effective start date" className="v-input" type="date" value={newFrom} onChange={e => setNewFrom(e.target.value)} /></FormField>
+          <Button
+            onClick={addCompensation}
+            disabled={saving || !newSite || !newFrom || (newMode === 'FORMULA' ? !(Number(newAmount) > 0) : !rateInputsValid(newRates))}
+          >
+            {saving ? 'Saving…' : 'Save rate'}
+          </Button>
+        </div>
+        {newMode === 'MANUAL' && (
+          <div className="mt-3 rounded-lg border border-line bg-subtle p-3 text-xs text-muted space-y-1">
+            <p>{t('gpRateModeHint')}</p>
+            <p>{t('gpRateMonthlyValue')}: <b className="text-ink">{monthlyPreview(newRates)}</b></p>
+          </div>
+        )}
       </Card>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 max-w-xs w-full">
@@ -219,7 +433,7 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
             ))}
           </Select>
           <div className="mt-6">
-            <InfoTooltip content="OT rate = compensation ÷ 240 · Sunday structural = OT × 32 · transport = 20% (not taxable) · basic hourly = basic ÷ 208" />
+            <InfoTooltip content="Five rates per site: male guard, female guard, site leader, shift leader, supervisor. Formula: OT rate = compensation ÷ 240 · Sunday structural = OT × 32 · basic salary = compensation − Sunday structural · basic hourly = basic ÷ 208 · transport per normal hour = basic hourly × 0.25. Payroll uses the assignment post, and the guard's gender for the guard post." />
           </div>
         </div>
         {!canEdit && (
@@ -235,27 +449,44 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
           <thead>
             <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-subtext">
               <th className="px-4 py-3">{t('gpSite')}</th>
+              <th className="px-4 py-3">{t('gpRole')}</th>
               <th className="px-4 py-3 text-right">{t('gpCompensation')}</th>
+              <th className="px-4 py-3 text-right">{t('gpRateNormalShort')}</th>
               <th className="px-4 py-3 text-right">{t('gpOtRate')}</th>
+              <th className="px-4 py-3 text-right">{t('gpTransportPerHour')}</th>
               <th className="px-4 py-3">{t('gpEffectiveFrom')}</th>
               <th className="px-4 py-3 text-center">{t('gpHistory')}</th>
               <th className="px-4 py-3" />
             </tr>
           </thead>
           <tbody>
-            {visible.map((entry) => {
-              const sid = siteIdOf(entry.row);
-              const history = historyFor(sid);
+            {tiers.map(({ site, role }) => {
+              const key = tierKey(site._id, role);
+              const row = currentOf(site._id, role);
+              const history = historyFor(site._id, role);
+              const rates = row ? ratesOf(row, config) : null;
               return (
-                <Fragment key={entry.row._id}>
-                  <tr className="border-b border-line hover:bg-subtle/50">
+                <Fragment key={key}>
+                  <tr className={`border-b border-line hover:bg-subtle/50 ${role !== 'GUARD_MALE' && role !== 'GUARD_FEMALE' ? 'bg-warning-subtle/20' : ''}`}>
                     <td className="px-4 py-3 font-medium text-ink">
-                      {entry.siteName}
-                      {entry.siteCode ? <span className="text-xs text-subtext ml-1.5">({entry.siteCode})</span> : null}
+                      {site.siteName}
+                      {site.siteCode ? <span className="text-xs text-subtext ml-1.5">({site.siteCode})</span> : null}
                     </td>
-                    <td className="px-4 py-3 text-right font-semibold">{entry.row.compensationAmount.toLocaleString()}</td>
-                    <td className="px-4 py-3 text-right text-muted">{otRateOf(entry.row.compensationAmount, entry.row.formula?.standardMonthlyHours)}</td>
-                    <td className="px-4 py-3 text-muted">{fmtDate(entry.row.effectiveFrom)}</td>
+                    <td className="px-4 py-3">
+                      <Badge variant={role !== 'GUARD_MALE' && role !== 'GUARD_FEMALE' ? 'warning' : 'default'}>{roleLabel(role)}</Badge>
+                    </td>
+                    <td className="px-4 py-3 text-right font-semibold">
+                      {row ? row.compensationAmount.toLocaleString() : <span className="text-danger-text text-xs">{t('gpNoRate')}</span>}
+                      {row && modeOf(row) === 'MANUAL' && (
+                        <span className="ml-2 inline-block align-middle">
+                          <Badge variant="info">{t('gpRateEnteredBadge')}</Badge>
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right text-muted">{row && rates ? fmtMoney(rates.basicHourlyRate) : '—'}</td>
+                    <td className="px-4 py-3 text-right text-muted">{row && rates ? fmtMoney(rates.otRate) : '—'}</td>
+                    <td className="px-4 py-3 text-right text-muted">{row && rates ? fmtMoney(rates.transport) : '—'}</td>
+                    <td className="px-4 py-3 text-muted">{row ? fmtDate(row.effectiveFrom) : '—'}</td>
                     <td className="px-4 py-3 text-center">
                       {history.length > 0 ? (
                         <Badge variant="info">{history.length}</Badge>
@@ -267,31 +498,66 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
                       <div className="flex justify-end gap-1.5">
                         <Button
                           variant="secondary"
-                          onClick={() => setExpanded(expanded === sid ? null : sid)}
+                          onClick={() => setExpanded(expanded === key ? null : key)}
                           className="flex items-center gap-1"
                         >
                           <History size={13} />
                           {t('gpHistory')}
                         </Button>
                         {canEdit && (
-                          <Button onClick={() => startEdit(sid, entry.row)} className="flex items-center gap-1">
-                            <Pencil size={13} />
-                            {t('edit')}
-                          </Button>
+                          row?.lockedPeriods?.length ? (
+                            <Button
+                              variant="secondary"
+                              disabled
+                              title={`${t('gpRateLockedTooltip')} (${row.lockedPeriods.join(', ')})`}
+                              className="flex items-center gap-1"
+                            >
+                              <Lock size={13} />
+                              {t('edit')}
+                            </Button>
+                          ) : (
+                            <Button onClick={() => startEdit(site._id, role, row)} className="flex items-center gap-1">
+                              {row ? <Pencil size={13} /> : <Plus size={13} />}
+                              {row ? t('edit') : t('gpAddCompensation')}
+                            </Button>
+                          )
                         )}
                       </div>
                     </td>
                   </tr>
 
-                  {/* Inline edit form — recording a new version; the old row becomes history. */}
-                  {canEdit && editSite === sid && (
+                  {/* Inline edit form — recording a new version for THIS tier; the old row becomes history. */}
+                  {canEdit && editKey === key && (
                     <tr className="bg-primary-500/5 border-b border-line">
-                      <td colSpan={6} className="px-4 py-3">
-                        <p className="text-xs font-medium text-ink mb-2">{t('gpUpdateCompensationTitle')}</p>
+                      <td colSpan={9} className="px-4 py-3">
+                        <p className="text-xs font-medium text-ink mb-2">
+                          {t('gpUpdateCompensationTitle')} — {site.siteName} · {roleLabel(role)}
+                          {editRowId && <span className="ml-2 font-normal text-subtext">{fmtDate(editFrom)}</span>}
+                        </p>
+                        {editLocked.length > 0 && (
+                          <p className="mb-2 rounded-md bg-subtle px-2 py-1 text-[11px] text-danger-text">
+                            {t('gpRateLockedTooltip')} ({editLocked.join(', ')})
+                          </p>
+                        )}
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-                          <FormField label={t('gpCompensation')}>
-                            <input className="v-input w-full" type="number" min="0" step="0.01" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} />
-                          </FormField>
+                          <Select label={t('gpRateMode')} value={editMode} onChange={(e) => setEditMode(e.target.value as RateMode)}>
+                            <option value="FORMULA">{t('gpRateModeFormula')}</option>
+                            <option value="MANUAL">{t('gpRateModeManual')}</option>
+                          </Select>
+                          {editMode === 'FORMULA' ? (
+                            <FormField label={t('gpCompensation')}>
+                              <input className="v-input w-full" type="number" min="0" step="0.01" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} />
+                            </FormField>
+                          ) : (
+                            <>
+                              <FormField label={t('gpRateNormalRate')}>
+                                <input className="v-input w-full" type="number" min="0.0001" step="0.0001" value={editRates.basicHourlyRate} onChange={(e) => setEditRates({ ...editRates, basicHourlyRate: e.target.value })} />
+                              </FormField>
+                              <FormField label={t('gpRateOtRate')}>
+                                <input className="v-input w-full" type="number" min="0.0001" step="0.0001" value={editRates.otRate} onChange={(e) => setEditRates({ ...editRates, otRate: e.target.value })} />
+                              </FormField>
+                            </>
+                          )}
                           <FormField label={t('gpEffectiveFrom')}>
                             <input className="v-input w-full" type="date" value={editFrom} onChange={(e) => setEditFrom(e.target.value)} />
                           </FormField>
@@ -299,20 +565,29 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
                             <input className="v-input w-full" value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
                           </FormField>
                           <div className="flex gap-2 justify-end">
-                            <Button variant="secondary" onClick={() => setEditSite(null)}>{t('cancel')}</Button>
-                            <Button onClick={saveEdit} disabled={saving || !editAmount || !editFrom}>
+                            <Button variant="secondary" onClick={() => setEditKey(null)}>{t('cancel')}</Button>
+                            <Button
+                              onClick={saveEdit}
+                              disabled={saving || (editMode === 'FORMULA' ? !editAmount : !rateInputsValid(editRates)) || editLocked.length > 0}
+                            >
                               <Save size={13} />
                               {t('save')}
                             </Button>
                           </div>
                         </div>
-                        {canEdit && (
+                        {editMode === 'MANUAL' && (
+                          <div className="mt-3 rounded-lg border border-line bg-subtle p-3 text-xs text-muted space-y-1">
+                            <p>{t('gpRateModeHint')}</p>
+                            <p>{t('gpRateMonthlyValue')}: <b className="text-ink">{monthlyPreview(editRates)}</b></p>
+                          </div>
+                        )}
+                        {editMode === 'FORMULA' && (
                           <div className="mt-2 grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
                             <p className="md:col-span-5 text-[11px] text-subtext -mb-1">
-                              Optional per-site formula — leave a field empty to use the global default.
+                              Optional formula for this rate only — leave a field empty to use the global default.
                             </p>
-                            <FormField label="Transport %">
-                              <input className="v-input w-full" type="number" min="0" max="100" step="0.5" value={editFormula.transportPercent} onChange={(e) => setEditFormula({ ...editFormula, transportPercent: e.target.value })} />
+                            <FormField label={t('gpTransportPercent')}>
+                              <input className="v-input w-full" type="number" min="0" max="10" step="0.01" value={editFormula.transportMultiplier} onChange={(e) => setEditFormula({ ...editFormula, transportMultiplier: e.target.value })} />
                             </FormField>
                             <FormField label="Standard monthly hours">
                               <input className="v-input w-full" type="number" min="1" value={editFormula.standardMonthlyHours} onChange={(e) => setEditFormula({ ...editFormula, standardMonthlyHours: e.target.value })} />
@@ -330,34 +605,56 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
                     </tr>
                   )}
 
-                  {/* History panel — retired compensation versions */}
-                  {expanded === sid && (
+                  {/* History panel — retired versions of this tier */}
+                  {expanded === key && (
                     <tr className="bg-subtle/40">
-                      <td colSpan={6} className="px-6 py-3">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-subtext mb-2">{t('gpHistory')}</p>
+                      <td colSpan={9} className="px-6 py-3">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-subtext mb-2">{t('gpHistory')} — {roleLabel(role)}</p>
                         {history.length === 0 ? (
                           <p className="text-xs text-muted">{t('noData')}</p>
                         ) : (
                           <ul className="space-y-1.5 text-xs">
-                            {history.map((h) => (
-                              <li key={h._id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-muted">
-                                <span className="font-medium text-ink">{h.compensationAmount.toLocaleString()}</span>
-                                <span>OT {otRateOf(h.compensationAmount)}</span>
-                                <span>
-                                  {fmtDate(h.effectiveFrom)} → {fmtDate(h.effectiveTo)}
-                                </span>
-                                {h.notes && <span className="italic">“{h.notes}”</span>}
-                                {!h.isCurrent && (
-                                  <button
-                                    onClick={() => remove(h._id)}
-                                    className="text-danger-text hover:underline"
-                                    title={t('delete')}
-                                  >
-                                    {t('delete')}
-                                  </button>
-                                )}
-                              </li>
-                            ))}
+                            {history.map((h) => {
+                              const hRates = ratesOf(h, config);
+                              return (
+                                <li key={h._id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-muted">
+                                  <span className="font-medium text-ink">{h.compensationAmount.toLocaleString()}</span>
+                                  <span>Normal {fmtMoney(hRates.basicHourlyRate)} · OT {fmtMoney(hRates.otRate)} · Transport {fmtMoney(hRates.transport)}</span>
+                                  {modeOf(h) === 'MANUAL' && <Badge variant="info">{t('gpRateEnteredBadge')}</Badge>}
+                                  <span>
+                                    {fmtDate(h.effectiveFrom)} → {fmtDate(h.effectiveTo)}
+                                  </span>
+                                  {h.notes && <span className="italic">“{h.notes}”</span>}
+                                  {canEdit && (
+                                    h.lockedPeriods?.length ? (
+                                      <span
+                                        className="flex items-center gap-1 text-subtext"
+                                        title={`${t('gpRateLockedTooltip')} (${h.lockedPeriods.join(', ')})`}
+                                      >
+                                        <Lock size={11} />
+                                        {t('edit')}
+                                      </span>
+                                    ) : (
+                                      <button
+                                        onClick={() => startEdit(site._id, role, h)}
+                                        className="text-primary-500 hover:underline"
+                                      >
+                                        {t('edit')}
+                                      </button>
+                                    )
+                                  )}
+                                  {!h.isCurrent && (
+                                    <button
+                                      onClick={() => remove(h._id)}
+                                      className="text-danger-text hover:underline"
+                                      title={t('delete')}
+                                    >
+                                      {t('delete')}
+                                    </button>
+                                  )}
+                                </li>
+                              );
+                            })}
                           </ul>
                         )}
                       </td>
@@ -366,11 +663,11 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
                 </Fragment>
               );
             })}
-            {visible.length === 0 && (
+            {tiers.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-muted">
+                <td colSpan={9} className="px-4 py-8 text-center text-muted">
                   <Plus size={16} className="inline mr-2" />
-                  No site compensation configured. Add an agreed amount above before calculating payroll.
+                  No sites to configure yet. Create a site before recording compensation.
                 </td>
               </tr>
             )}
@@ -380,4 +677,3 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
     </div>
   );
 }
-

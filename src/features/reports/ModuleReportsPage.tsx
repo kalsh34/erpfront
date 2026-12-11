@@ -438,8 +438,8 @@ function ReportTable({ tab, result, lang }: { tab: Tab; result: ReportResult; la
           <tr>
             {tab === 'HR' && (<>{th('employeeCode', 'employeeId')}{th('fullName', 'fullName')}{th('category', 'category')}{th('status', 'status')}{th('joinDate', 'joinDate')}{th('basicSalary', 'repBasic')}{th('department', 'department')}{th('phone', 'phone')}{th('bankName', 'repBank')}{th('accountNumber', 'repAccount')}</>)}
             {tab === 'SITES' && (<>{th('siteCode', 'employeeId')}{th('siteName', 'repSiteName')}{th('client', 'repClient')}{th('location', 'repLocation')}{th('siteType', 'repSiteType')}{th('status', 'status')}{th('agreedManpower', 'repAgreed')}{th('actualManpower', 'repActual')}{th('currentCompensation', 'repComp')}{th('agreementStartDate', 'repAgreeFrom')}{th('agreementEndDate', 'repAgreeTo')}</>)}
-            {tab === 'GUARDS' && (<>{th('employeeCode', 'employeeId')}{th('fullName', 'fullName')}{th('status', 'status')}{th('siteName', 'repPrimarySite')}{th('compensation', 'repComp')}{th('normalHours', 'repNormalH')}{th('holidayHours', 'repHolidayH')}{th('sundayHours', 'repSundayH')}{th('phone', 'phone')}</>)}
-            {tab === 'GUARD_ATT' && (<>{th('date', 'repDate')}{th('guardCode', 'employeeId')}{th('guardName', 'fullName')}{th('siteName', 'repSiteName')}{th('hoursWorked', 'repHours')}{th('isHoliday', 'repHoliday')}{th('status', 'status')}{th('source', 'repSource')}</>)}
+            {tab === 'GUARDS' && (<>{th('employeeCode', 'employeeId')}{th('fullName', 'fullName')}{th('status', 'status')}{th('siteName', 'repPrimarySite')}{th('compensation', 'repComp')}{th('normalHours', 'repNormalH')}{th('sundayHours', 'repSundayH')}{th('phone', 'phone')}</>)}
+            {tab === 'GUARD_ATT' && (<>{th('date', 'repDate')}{th('guardCode', 'employeeId')}{th('guardName', 'fullName')}{th('siteName', 'repSiteName')}{th('hoursWorked', 'repHours')}{th('status', 'status')}{th('source', 'repSource')}</>)}
             {tab === 'STAFF_ATT' && (<>{th('date', 'repDate')}{th('employeeCode', 'employeeId')}{th('employeeName', 'fullName')}{th('department', 'department')}{th('status', 'status')}{th('leaveType', 'repLeave')}{th('notes', 'repNotes')}</>)}
             {tab === 'PAYROLL' && (<>{th('periodKey', 'period')}{th('employeeCode', 'employeeId')}{th('employeeName', 'fullName')}{th('siteName', 'repSiteName')}{th('runStatus', 'status')}{th('grossEarnings', 'repGross')}{th('taxableEarnings', 'repTaxable')}{th('employeePension', 'repEmpPension')}{th('incomeTax', 'repTax')}{th('totalDeductions', 'repDeductions')}{th('netPay', 'repNet')}</>)}
             {tab === 'AUDIT' && (<>{th('createdAt', 'repDate')}{th('userName', 'repUser')}{th('action', 'repAction')}{th('entity', 'repEntity')}{th('entityId', 'repEntityId')}{th('reason', 'repReason')}{th('ipAddress', 'repIp')}</>)}
@@ -481,7 +481,6 @@ function ReportTable({ tab, result, lang }: { tab: Tab; result: ReportResult; la
                 <td className={tdCls}>{r.siteName || '—'}</td>
                 <td className={tdCls + ' text-right'}>{r.compensation != null ? money(r.compensation) : '—'}</td>
                 <td className={tdCls + ' text-right'}>{r.normalHours ?? '—'}</td>
-                <td className={tdCls + ' text-right'}>{r.holidayHours ?? '—'}</td>
                 <td className={tdCls + ' text-right'}>{r.sundayHours ?? '—'}</td>
                 <td className={tdCls}>{r.phone || '—'}</td>
               </>)}
@@ -491,7 +490,6 @@ function ReportTable({ tab, result, lang }: { tab: Tab; result: ReportResult; la
                 <td className={tdCls}>{r.guardName}</td>
                 <td className={tdCls}>{r.siteName}</td>
                 <td className={tdCls + ' text-right'}>{fmtNum(r.hoursWorked)}</td>
-                <td className={tdCls}>{r.isHoliday ? '✓' : ''}</td>
                 <td className={tdCls}><StatusBadge status={r.status} /></td>
                 <td className={tdCls}>{r.source}</td>
               </>)}
@@ -592,13 +590,13 @@ function csvColumns(tab: Tab, sample: Record<string, unknown>): Col[] {
       { key: 'employeeCode', labelKey: 'employeeId' }, { key: 'fullName', labelKey: 'fullName' },
       { key: 'status', labelKey: 'status' }, { key: 'siteName', labelKey: 'repPrimarySite' },
       { key: 'compensation', labelKey: 'repComp' }, { key: 'normalHours', labelKey: 'repNormalH' },
-      { key: 'holidayHours', labelKey: 'repHolidayH' }, { key: 'sundayHours', labelKey: 'repSundayH' },
+      { key: 'sundayHours', labelKey: 'repSundayH' },
       { key: 'phone', labelKey: 'phone' },
     ],
     GUARD_ATT: [
       { key: 'date', labelKey: 'repDate' }, { key: 'guardCode', labelKey: 'employeeId' },
       { key: 'guardName', labelKey: 'fullName' }, { key: 'siteName', labelKey: 'repSiteName' },
-      { key: 'hoursWorked', labelKey: 'repHours' }, { key: 'isHoliday', labelKey: 'repHoliday' },
+      { key: 'hoursWorked', labelKey: 'repHours' },
       { key: 'status', labelKey: 'status' }, { key: 'source', labelKey: 'repSource' },
     ],
     STAFF_ATT: [

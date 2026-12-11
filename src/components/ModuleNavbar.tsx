@@ -3,6 +3,7 @@ import { useAuthStore } from '../stores/authStore';
 import { useT } from '../i18n';
 import { ThemeToggle, LanguageToggle } from './ThemeToggle';
 import { NotificationBell } from './NotificationBell';
+import { SosAlertBanner } from './SosAlertBanner';
 import { LogOut, ArrowLeft } from 'lucide-react';
 import type { ModuleGroup } from '../config/modules';
 import type { DictKey } from '../i18n';
@@ -115,6 +116,9 @@ export default function ModuleNavbar({ moduleGroup }: Props) {
             })}
         </div>
       )}
+
+      {/* Live SOS alerts raised by guards at any site (Operations module only). */}
+      {moduleGroup.id === 'ops' && <SosAlertBanner />}
     </div>
   );
 }

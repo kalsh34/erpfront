@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, BookOpen, PlayCircle, FileText, CornerDownRight, RotateCcw, CheckCircle2 } from 'lucide-react';
 import { Modal } from '../components/ui';
+import { useNavigate } from 'react-router-dom';
 import { useHelp } from './HelpContext';
+import { UserRole } from '../types';
 import { allGuidesForRole, allToursForRole, allArticlesForRole, getTourById } from './registry';
 
 type ResultKind = 'guide' | 'tour' | 'article';
@@ -23,6 +25,7 @@ interface SearchResult {
  */
 export function HelpCenter() {
   const { centerOpen, closeCenter, navigateWithGuide, startTour, isTourCompleted, restartTour, userRole } = useHelp();
+  const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -119,6 +122,16 @@ export function HelpCenter() {
             </ResultRow>
           ))}
         </div>
+      )}
+
+      {userRole && userRole !== UserRole.GUARD && (
+        <button
+          onClick={() => { closeCenter(); navigate('/sop'); }}
+          className="mt-3 flex w-full items-center gap-2 rounded-lg border border-line bg-subtle/60 px-3 py-2 text-left text-[11px] font-semibold text-ink transition-colors hover:border-primary-400 hover:text-primary-600"
+        >
+          <FileText className="h-3.5 w-3.5 shrink-0" />
+          Downloadable SOP library — print or save any procedure
+        </button>
       )}
 
       <p className="mt-3 text-[11px] text-subtext flex items-center gap-1.5">

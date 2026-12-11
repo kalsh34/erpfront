@@ -20,6 +20,7 @@ import GuardAttendancePage from './features/attendance/GuardAttendancePage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import OrganizationStructurePage from './features/organization/OrganizationStructurePage';
 import GuardsPage from './features/guards/GuardsPage';
+import SosAlertsPage from './features/sos/SosAlertsPage';
 // Guard Patrols page is not ready yet — kept in the repo but not routed/shown.
 // import GuardPatrolsPage from './features/guards/GuardPatrolsPage';
 import MySitesPage from './features/guard/MySitesPage';import MyProfilePage from './features/guard/MyProfilePage';
@@ -33,6 +34,10 @@ import GuarantorPage from './features/guarantor/GuarantorPage';
 import StaffPayrollPage from './features/staff-payroll/StaffPayrollPage';
 import GuardPayrollPage from './features/guard-payroll/GuardPayrollPage';
 import ModuleReportsPage from './features/reports/ModuleReportsPage';
+// Ask Vital (assistant) is commented out for now. The page file stays on disk.
+// import AssistantPage from './features/assistant/AssistantPage';
+import SopLibraryPage from './features/sop/SopLibraryPage';
+import SopPreviewPage from './features/sop/SopPreviewPage';
 import { HelpProvider, HelpWidget, HelpPanel, TourOverlay, HelpCenter } from './help';
 import FleetPage from './features/fleet/FleetPage';
 import CompaniesPage from './features/marketing/CompaniesPage';
@@ -96,6 +101,7 @@ function AppLayout() {
           <Route path="/sites/:id" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.CEO]}><SiteDetail /></ProtectedRoute>} />
 
           <Route path="/guards" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.OPERATIONS, UserRole.CEO]}><GuardsPage /></ProtectedRoute>} />
+          <Route path="/sos" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO]}><SosAlertsPage /></ProtectedRoute>} />
           {/* Guard Patrols: page is not ready yet — route commented out on purpose.
           <Route path="/guard-patrols" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.CEO]}><GuardPatrolsPage /></ProtectedRoute>} />
           */}
@@ -118,6 +124,14 @@ function AppLayout() {
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/settings" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.FINANCE_OFFICER, UserRole.CEO]}><SettingsPage /></ProtectedRoute>} />
           <Route path="/reports" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO]}><ModuleReportsPage /></ProtectedRoute>} />
+
+          {/* Ask Vital — read-only AI assistant over the ERP data. Disabled for
+              now: uncomment this route and the import above to switch it back on. */}
+          {/* <Route path="/assistant" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO]}><AssistantPage /></ProtectedRoute>} /> */}
+
+          {/* SOP Library — controlled, downloadable procedures per module */}
+          <Route path="/sop" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO]}><SopLibraryPage /></ProtectedRoute>} />
+          <Route path="/sop/:id" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO]}><SopPreviewPage /></ProtectedRoute>} />
           <Route path="/contracts/:employeeId" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.CEO]}><ContractForm /></ProtectedRoute>} />
 
           {/* Purchasing & Procurement Module Routes */}

@@ -25,6 +25,7 @@ import {
   FileSignature,
   Settings,
   Sliders,
+  Sparkles,
   LucideIcon,
 } from 'lucide-react';
 
@@ -52,6 +53,9 @@ const renderUniformIcon = (IconComponent: LucideIcon, size = 56, className = '')
 export const OrganizationIcon: React.FC<IconProps> = ({ size = 56, className }) =>
   renderUniformIcon(Building2, size, className);
 
+export const AssistantIcon: React.FC<IconProps> = ({ size = 56, className }) =>
+  renderUniformIcon(Sparkles, size, className);
+
 export const RecruitmentIcon: React.FC<IconProps> = ({ size = 56, className }) =>
   renderUniformIcon(UserPlus, size, className);
 
@@ -63,6 +67,9 @@ export const CompanyIcon: React.FC<IconProps> = ({ size = 56, className }) =>
 
 export const OperationsIcon: React.FC<IconProps> = ({ size = 56, className }) =>
   renderUniformIcon(Radio, size, className);
+
+export const SosIcon: React.FC<IconProps> = ({ size = 56, className }) =>
+  renderUniformIcon(ShieldAlert, size, className);
 
 export const SitesIcon: React.FC<IconProps> = ({ size = 56, className }) =>
   renderUniformIcon(MapPin, size, className);
@@ -102,6 +109,9 @@ export const ManufacturingIcon: React.FC<IconProps> = ({ size = 56, className })
 
 export const CRMIcon: React.FC<IconProps> = ({ size = 56, className }) =>
   renderUniformIcon(Contact2, size, className);
+
+export const SopLibraryIcon: React.FC<IconProps> = ({ size = 56, className }) =>
+  renderUniformIcon(FileCheck2, size, className);
 
 export const ReportsIcon: React.FC<IconProps> = ({ size = 56, className }) =>
   renderUniformIcon(BarChart3, size, className);

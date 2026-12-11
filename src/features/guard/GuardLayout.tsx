@@ -3,6 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { Home, QrCode, Clock, MapPin, UserRound, LogOut } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { NotificationBell } from '../../components/NotificationBell';
+import SosButton from './SosButton';
 import { useT } from '../../i18n';
 
 /**
@@ -57,6 +58,9 @@ export default function GuardLayout({ children }: { children: ReactNode }) {
       </header>
 
       <main className="flex-1 pb-24">{children}</main>
+
+      {/* Emergency SOS — on every guard page, above the bottom nav. */}
+      <SosButton />
 
       {/* Bottom nav */}
       <nav className="fixed bottom-0 inset-x-0 bg-surface border-t border-line z-40">

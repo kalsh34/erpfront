@@ -53,8 +53,19 @@ export interface PrimarySiteSnapshot {
   siteId: string | { _id: string; siteName?: string };
   siteName: string;
   siteCode?: string;
+  /** Agreed rate tier used: one of the five site tiers (legacy rows may say GUARD). */
+  role?: 'GUARD_MALE' | 'GUARD_FEMALE' | 'SITE_LEADER' | 'SHIFT_LEADER' | 'SUPERVISOR' | 'GUARD';
   compensationAmount: number;
-  transportPercent: number;
+  /** FORMULA derives every rate from the amount; MANUAL uses the entered prices. */
+  rateMode?: 'FORMULA' | 'MANUAL';
+  /** Prices the payroll officer entered (MANUAL mode only). */
+  rates?: { basicHourlyRate: number; otRate: number; transportAmount: number } | null;
+  /** Deprecated: the old transport % of the remaining amount. */
+  transportPercent?: number | null;
+  /** Transport per normal hour = basic hourly rate × this factor (0.25). */
+  transportMultiplier?: number;
+  /** ETB paid per normal hour worked, for transport. */
+  transportPerHour?: number;
   standardMonthlyHours: number;
   sundayStructuralHours: number;
   basicHourlyDivisor: number;
@@ -65,11 +76,13 @@ export interface PrimarySiteSnapshot {
   basicSalary: number;
   basicHourlyRate: number;
   normalHours: number;
-  holidayHours: number;
+
   sundayHours: number;
+  otHours: number;
   normalPay: number;
-  holidayPay: number;
+
   sundayPay: number;
+  otPay: number;
   transportPaid: number;
   siteEarnings: number;
 }
@@ -78,11 +91,13 @@ export interface AdditionalSiteSnapshot {
   siteId: string | { _id: string; siteName?: string };
   siteName: string;
   siteCode?: string;
+  role?: 'GUARD_MALE' | 'GUARD_FEMALE' | 'SITE_LEADER' | 'SHIFT_LEADER' | 'SUPERVISOR' | 'GUARD';
   compensationAmount: number;
   otRate: number;
   normalHours: number;
-  holidayHours: number;
+
   sundayHours: number;
+  otHours: number;
   totalHours: number;
   siteEarnings: number;
 }
@@ -113,6 +128,17 @@ export interface PayrollRecord {
   netPay: number;
   warnings: string[];
 }
+
+/** Readable name of one rate tier (legacy 'GUARD' = the male-guard post). */
+export const tierLabelOf = (role?: string | null): string => {
+  switch (role) {
+    case 'GUARD_FEMALE': return 'Female guard';
+    case 'SITE_LEADER': return 'Site leader';
+    case 'SHIFT_LEADER': return 'Shift leader';
+    case 'SUPERVISOR': return 'Supervisor';
+    default: return 'Male guard';
+  }
+};
 
 export const fmtMoney = (n: number | undefined | null) =>
   (n ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

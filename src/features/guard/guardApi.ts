@@ -28,7 +28,6 @@ export interface GuardTodayRecord {
   _id: string;
   siteId: GuardSiteRef | null;
   hoursWorked: number;
-  isHoliday: boolean;
 }
 
 export interface MyShiftsData {

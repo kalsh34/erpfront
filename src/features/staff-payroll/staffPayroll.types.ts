@@ -54,6 +54,8 @@ export interface StaffRecord {
     pensionEnrolled: boolean;
   };
   overtimeAmount: number;
+  /** One line per overtime type used in this month. */
+  otBreakdown?: { type: string; hours: number | null; hourlyRate: number | null; multiplier: number | null; amount: number }[];
   bonusAmount: number;
   grossEarnings: number;
   taxableEarnings: number;
@@ -72,11 +74,32 @@ export interface StaffOvertimeEntry {
   _id: string;
   employeeId: { _id: string; employeeCode: string; firstName: string; lastName: string } | string;
   periodKey: string;
+  /** Overtime type; MANUAL = a typed amount. */
+  type?: string;
   amount: number;
   hours?: number | null;
+  /** Contract wage / standard monthly hours at entry time. */
+  hourlyRate?: number | null;
+  /** Multiplier used for this type. */
+  multiplier?: number | null;
+  /** The payroll officer typed the amount instead of the computed one. */
+  amountOverride?: number | null;
   notes?: string;
   status: string;
 }
+
+/** Overtime type list, matching the backend StaffOvertimeType. */
+export const STAFF_OT_TYPES: { value: string; label: string; multiplier: number }[] = [
+  { value: 'NORMAL', label: 'Normal overtime', multiplier: 1.25 },
+  { value: 'REST_DAY', label: 'Rest-day overtime', multiplier: 1.5 },
+  { value: 'PUBLIC_HOLIDAY', label: 'Public-holiday overtime', multiplier: 2 },
+  { value: 'NIGHT', label: 'Night overtime', multiplier: 1.5 },
+  { value: 'REST_DAY_NIGHT', label: 'Rest-day night overtime', multiplier: 2.25 },
+  { value: 'PUBLIC_HOLIDAY_NIGHT', label: 'Public-holiday night overtime', multiplier: 2.5 },
+];
+
+export const staffOtLabel = (type?: string | null) =>
+  STAFF_OT_TYPES.find((t) => t.value === type)?.label || (type === 'MANUAL' ? 'Entered amount' : type || '—');
 
 export interface StaffBonusEntry {
   _id: string;

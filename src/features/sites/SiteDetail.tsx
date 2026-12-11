@@ -3,6 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { Modal } from '../../components/ui';
 import api from '../../lib/api';
 import { fullName } from '../../lib/personName';
+import { ChangePostModal } from '../guards/ChangePostModal';
+import SiteSosBanner from '../sos/SiteSosBanner';
 import { can, useAuthStore } from '../../stores/authStore';
 import { PERMISSIONS } from '../../types';
 
@@ -174,6 +176,8 @@ export default function SiteDetail() {
     status: 'ACTIVE',
   });
 
+  const [changePost, setChangePost] = useState<PrimaryAssignment | null>(null);
+
   const fetchDetail = useCallback(async () => {
     if (!id) return;
     try {
@@ -310,6 +314,9 @@ export default function SiteDetail() {
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
           Back to Sites
         </button>
+
+        {/* A guard pressed SOS from this site and Operations has not closed it yet. */}
+        <SiteSosBanner siteId={site._id} />
 
         {/* Hero Header */}
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-primary-600 via-primary-700 to-primary-800 p-6 text-white">
@@ -831,7 +838,18 @@ export default function SiteDetail() {
                             </div>
                           </td>
                           <td className="py-3 px-6">
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg ${a.role === 'SUPERVISOR' ? 'bg-amber-100 text-amber-700' : 'bg-subtle text-muted'}`}>{a.role}</span>
+                            <div className="flex items-center gap-2">
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg ${a.role === 'SUPERVISOR' ? 'bg-amber-100 text-amber-700' : 'bg-subtle text-muted'}`}>{a.role}</span>
+                              {!isInactive && (
+                                <button
+                                  onClick={() => setChangePost(a)}
+                                  className="text-[11px] font-medium text-warning-text hover:underline"
+                                  title="Change this guard's post at the site, effective from the 1st of a month"
+                                >
+                                  Change post
+                                </button>
+                              )}
+                            </div>
                           </td>
                           <td className="py-3 px-6">
                             <span className="text-xs text-muted">{(a.guardId as any)?.status || '—'}</span>
@@ -951,7 +969,14 @@ export default function SiteDetail() {
               <label className="v-label v-label--required">Guard</label>
               <select
                 value={assignGuardId}
-                onChange={(e) => setAssignGuardId(e.target.value)}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setAssignGuardId(id);
+                  // A roster site leader defaults to the supervisor post (and its higher rate tier).
+                  const picked: any = assignGuards.find((g) => g._id === id);
+                  const position = picked?.profile?.position || picked?.position;
+                  setAssignRole(position === 'SITE_LEADER' ? 'SUPERVISOR' : 'GUARD');
+                }}
                 disabled={assignLoading}
                 className="v-input cursor-pointer"
               >
@@ -986,6 +1011,16 @@ export default function SiteDetail() {
             <p className="text-[11px] text-muted">Payroll prices this deployment from the site's effective compensation rate, not the guard's legacy profile rate.</p>
           </div>
         </Modal>
+
+        {changePost && (
+          <ChangePostModal
+            open
+            assignment={changePost}
+            siteName={site.siteName}
+            onClose={() => setChangePost(null)}
+            onSaved={() => { setChangePost(null); fetchDetail(); }}
+          />
+        )}
 
         <Modal open={deleteOpen} onClose={() => { setDeleteOpen(false); setDeleteConfirm(''); }} title="Deactivate Site">
           <div className="space-y-4">

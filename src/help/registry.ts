@@ -26,6 +26,7 @@ const ROUTE_PATTERNS: { pattern: RegExp; guideId: string }[] = [
   { pattern: /^\/profile$/, guideId: 'profile' },
   { pattern: /^\/settings$/, guideId: 'settings' },
   { pattern: /^\/reports$/, guideId: 'reports' },
+  { pattern: /^\/assistant$/, guideId: 'assistant' },
   { pattern: /^\/guard$/, guideId: 'guard-dashboard' },
   { pattern: /^\/guard\/scan$/, guideId: 'guard-scan' },
   { pattern: /^\/guard\/shifts$/, guideId: 'guard-shifts' },
@@ -54,6 +55,80 @@ const ALL_ADMIN_ROLES: UserRole[] = [
 // App.tsx (each guide's roles mirror that route's ProtectedRoute).
 // ─────────────────────────────────────────────────────────────────────────────
 const GUIDES: PageGuide[] = [
+  {
+    id: 'assistant',
+    module: 'AI Assistant',
+    title: 'Ask Vital',
+    purpose:
+      'Ask a question in plain language and get an answer computed from the live ERP database. The assistant is read-only: it can query records but never create, edit or delete anything.',
+    prerequisites: [
+      'An administrator has set the AI API key on the server — otherwise the page says the assistant is not switched on yet.',
+      'Your user holds the AI Assistant module (granted by an administrator in Settings → Users).',
+    ],
+    steps: [
+      {
+        title: 'Ask a question',
+        items: [
+          {
+            text: 'Type the question in English or Amharic and press Enter (Shift+Enter starts a new line).',
+          },
+          {
+            text: 'Be specific when it matters: name the month, site or status you mean.',
+            example: '“Total net pay of the November guard payroll run”',
+          },
+        ],
+      },
+      {
+        title: 'Check the evidence',
+        items: [
+          {
+            text: 'Every answer shows the rows it used, and “How I got this” shows the exact collection and query.',
+          },
+          {
+            text: 'If a number looks wrong, open the module itself and compare — the assistant reads the same data.',
+          },
+        ],
+      },
+      {
+        title: 'Follow up',
+        items: [
+          { text: 'Use a suggested follow-up, or ask a narrower question.' },
+          {
+            text: '“New question” clears the chat. Each question is recorded in the audit trail with the collections it read.',
+          },
+        ],
+      },
+    ],
+    problems: {
+      title: 'If it cannot answer',
+      items: [
+        {
+          text: '“Not switched on yet” means the server has no AI key — ask an administrator to set AI_API_KEY.',
+        },
+        {
+          text: 'A permission message means your user lacks the AI Assistant module.',
+        },
+        {
+          text: 'A refusal about a collection means your role cannot read that module; the assistant follows the same access rules as the rest of the app.',
+        },
+      ],
+    },
+    actions: [
+      {
+        label: 'Ask',
+        does: 'Sends the question and shows the answer with its supporting rows and the query behind it.',
+      },
+      {
+        label: 'New question',
+        does: 'Starts a fresh conversation. The assistant does not store previous answers.',
+      },
+    ],
+    next: [
+      { label: 'Module reports', route: '/reports' },
+      { label: 'Guard payroll', route: '/guard-payroll' },
+    ],
+    roles: ALL_ADMIN_ROLES,
+  },
   {
     id: 'login',
     module: 'Authentication',
@@ -482,20 +557,20 @@ const GUIDES: PageGuide[] = [
     id: 'guard-attendance',
     module: 'Operations',
     title: 'Guard Attendance',
-    purpose: 'Records how many hours each guard worked per site per day or month, and classifies them into normal / holiday / Sunday hours — the input for Guard Payroll.',
+    purpose: 'Records how many hours each guard worked per site per day or month, and classifies them as normal, Sunday or OT hours — the input for Guard Payroll.',
     prerequisites: [
       'Guards assigned to the site (Operations → Guards) with an attendable status.',
       'A payroll period that is not locked by Guard Payroll.',
     ],
     steps: [{ title: 'The three tabs', items: [
       { text: 'Daily Entry: pick a site and date, see the roster, and enter each guard\u2019s hours; today/yesterday shortcuts preselect dates.' },
-      { text: 'Monthly Hours: one sheet per guard and month, split into Normal, Holiday, and Sunday hours — Slide saves all sheets at once.' },
+      { text: 'Monthly Hours: one sheet per guard and month with Normal, Sunday and OT hours. A guard who is not primary at that site enters Sunday/OT hours only — the normal input is locked for that row. Slide saves all sheets at once.' },
       { text: 'Monthly Totals: read-only comparison of monthly sheets vs daily records plus payroll readiness and issue counts.' },
     ]}],
     problems: { title: 'Common mistakes', items: [
       { text: 'Entering hours on a future date without the future-entry permission, or negative/over-max values — validation rejections show inline with the reason.' },
       { text: 'Frames double entry — Void an erroneous record (with a reason) instead of re-typing; voided rows remain in the audit history.' },
-      { text: 'Forgetting that holiday and Sunday hours are multiplied by the OT rate — enter them explicitly, not as normal hours.' },
+      { text: 'Entering OT hours as normal hours — OT hours are paid at the site\u2019s OT rate.' },
     ]},
     actions: [
       { label: 'Save attendance', does: 'Saves the visible day\u2019s entries; only rows with changes are sent.', requiresPermission: 'guard-attendance.manage' },
@@ -583,7 +658,7 @@ const GUIDES: PageGuide[] = [
     ],
     steps: [{ title: 'A payroll month', items: [
       { text: 'Setup & readiness: the page lists exactly what is missing and links to the fix (assignments, attendance, compensation, settings).' },
-      { text: 'Calculate payroll becomes enabled once readiness is green; the run computes primary-site pay (OT rate = compensation \u00F7 240, structural Sunday allocation, 20% transport, basic hourly = remainder \u00F7 208) plus per-additional-site earnings at that site\u2019s OT rate.' },
+      { text: 'Calculate payroll becomes enabled once readiness is green; the run computes primary-site pay (OT rate = compensation \u00F7 240, structural Sunday allocation, 20% transport, basic hourly = remainder \u00F7 208) plus per-additional-site earnings at that site\u2019s OT rate. A site and post can instead be priced by entered rates (normal hour rate, OT rate, transport amount), used exactly as typed.' },
       { text: 'Pension applies to primary pay only; income tax applies across sites; transport is not taxable.' },
       { text: 'Review the results table, open View breakdown for a transparent per-site calculation, then Submit \u2192 Check \u2192 Approve \u2192 Mark as paid.', example: 'Return for correction reopens the run with a mandatory reason; recalculation only exists before submission.' },
       { text: 'Site Compensation tab: record each site\u2019s agreed amount with an effective date — old rows retire automatically, history is immutable.' },
@@ -816,7 +891,7 @@ const TOURS: Tour[] = [
     roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.OPERATIONS, UserRole.CEO],
     steps: [
       { title: 'Daily Entry', body: 'Pick the site and date, then enter each assigned guard\u2019s hours. The roster only shows guards assigned to that site on that date.', target: 'att-tabs' },
-      { title: 'Monthly Hours', body: 'For each guard, split the month into Normal, Holiday and Sunday hours. Holiday and Sunday hours are multiplied by the OT rate in payroll — enter them explicitly.' },
+      { title: 'Monthly Hours', body: 'For each guard enter Normal, Sunday and OT hours. Normal hours pay at the basic hourly rate; Sunday and OT hours pay at the site\u2019s OT rate. A guard who is not primary at that site enters Sunday/OT hours only — the normal input is locked.' },
       { title: 'Monthly Totals', body: 'Read-only comparison: monthly sheets vs daily records, plus the payroll readiness check that Guard Payroll also enforces.' },
       { title: 'Save rules', body: 'Save attendance saves the visible day; Save monthly hours saves all changed sheets. Locked periods (payroll submitted) make everything read-only until Finance returns for correction.', target: 'att-save-daily' },
     ],
@@ -887,7 +962,7 @@ const ARTICLES: HelpArticle[] = [
     keywords: ['primary', 'site', 'assignment', 'payroll', 'contract site'],
     roles: ALL_ADMIN_ROLES,
     body: [
-      'A guard\u2019s primary site is their contract site for a payroll month. Primary-site work earns the structured calculation: OT rate = compensation \u00F7 240, a structural Sunday allocation (OT rate \u00D7 32) deducted from the compensation, transport = 20% of the remainder, and a basic hourly rate (basic \u00F7 208) for normal hours. Structural Sunday hours are never paid again as actual hours.',
+      'A guard\u2019s primary site is their contract site for a payroll month. Primary-site work earns the structured calculation: OT rate = compensation \u00F7 240, a structural Sunday allocation (OT rate \u00D7 32) deducted from the compensation, transport = 20% of the remainder, and a basic hourly rate (basic \u00F7 208) for normal hours. Structural Sunday hours are never paid again as actual hours. Instead of the agreed amount, a site and post can carry entered rates — normal hour rate, OT rate and transport amount — which payroll uses exactly as typed and never re-derives.',
       'Every additional site the same guard worked pays all of its hours at that site\u2019s own OT rate — no basic salary, no transport, and never the primary site\u2019s rate.',
       'Exactly one primary site per guard must be effective for the payroll month; the readiness checklist enforces it, and Operations \u2192 \u2605 Make primary creates it with an effective date.',
     ],
@@ -931,13 +1006,13 @@ const ARTICLES: HelpArticle[] = [
   {
     id: 'concept-ot-sunday',
     module: 'Guard Payroll',
-    title: 'Holiday, Sunday and the OT rate in guard pay',
-    keywords: ['ot', 'sunday', 'holiday', 'structural', '240'],
+    title: 'OT hours in guard pay',
+    keywords: ['ot', 'sunday', 'structural', '240'],
     roles: PAYROLL_ROLES,
     body: [
-      'Each site\u2019s OT rate equals its compensation amount \u00F7 240 (divisor configurable in Settings).',
+      'Each site\u2019s OT rate equals its compensation amount \u00F7 240 (divisor configurable in Settings), unless the post carries entered rates — then the typed OT rate is used as given.',
       'A structural allocation of 32 Sunday hours (\u201COctober math\u201D: 52 Sundays \u00F7 12 months \u2248 4.33 \u00D7 7.4h average Sunday shift) is reserved inside the compensation; only worked Sunday hours beyond structural allocation are actual earnings at the OT rate.',
-      'Holiday hours also pay at the OT rate on both primary and additional sites.',
+      'The monthly hours sheet keeps three buckets per guard and site: normal, Sunday and OT. Normal hours pay at the basic hourly rate; Sunday and OT hours each pay at the site OT rate. A public holiday is not a separate bucket: hours worked on a holiday are entered as normal (or Sunday) hours and paid like any other day.',
     ],
   },
   {

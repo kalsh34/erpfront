@@ -1,7 +1,7 @@
 import { AlertTriangle, Building2 } from 'lucide-react';
 import { Badge, Card, InfoTooltip } from '../../components/ui';
 import { useT } from '../../i18n';
-import { AdditionalSiteSnapshot, fmtHours, fmtMoney, PayrollRecord, PrimarySiteSnapshot } from './guardPayroll.types';
+import { AdditionalSiteSnapshot, fmtHours, fmtMoney, PayrollRecord, PrimarySiteSnapshot, tierLabelOf } from './guardPayroll.types';
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
@@ -58,24 +58,40 @@ export function PayrollRecordDetail({ record }: { record: PayrollRecord }) {
       <Card className="p-4 border-l-4 border-l-primary-500">
         <SectionTitle icon={<Building2 size={15} />}>
           {t('gpPrimarySite')} — {primarySiteName}{p.siteCode ? ` (${p.siteCode})` : ''}
+          <span className="ml-2 rounded-md bg-subtle px-1.5 py-0.5 text-[11px] font-semibold normal-case text-muted">
+            {tierLabelOf(p.role)}
+          </span>
         </SectionTitle>
-        <p className="text-xs text-muted mb-3">Structural Sunday allocation decomposes the agreed amount; it is not added again to earnings. Transport is paid once when primary-site attendance exists. Pension uses primary-site normal pay plus actual Sunday pay; holiday pay, additional-site earnings and transport are excluded.</p>
+        <p className="text-xs text-muted mb-3">
+          {p.rateMode === 'MANUAL'
+            ? 'This post was priced with entered rates: normal hours pay the normal hour rate, Sunday and OT hours pay the OT rate, and transport is paid once when primary-site attendance exists. The monthly value is a reference figure.'
+            : 'Structural Sunday allocation decomposes the agreed amount; it is not added again to earnings. Transport is paid once when primary-site attendance exists.'}
+          {' '}Pension uses the basic salary of the normal hours worked; Sunday and OT pay, transport and additional-site earnings are excluded.
+        </p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
           <div>
-            <Row label={t('gpCompensation')} value={fmtMoney(p.compensationAmount)} />
-            <Row label={`${t('gpOtRate')} (${p.compensationAmount} ÷ ${p.standardMonthlyHours})`} value={fmtMoney(p.otRate)} />
-            <Row label={`${t('gpSundayStructuralHours')} (${p.otRate} × ${p.sundayStructuralHours})`} value={fmtMoney(p.sundayStructuralAllocation)} />
-            <Row label="Remaining after structural allocation" value={fmtMoney(p.remaining)} />
-            <Row label="Full transport allowance (non-taxable)" value={fmtMoney(p.transportFull)} />
-            <Row label={t('gpTransportPercent')} value={`${p.transportPercent}%`} />
-            <Row label={t('gpBasicSalary')} value={fmtMoney(p.basicSalary)} strong />
-            <Row label={`${t('gpBasicHourlyRate')} (÷ ${p.basicHourlyDivisor})`} value={p.basicHourlyRate.toFixed(4)} strong />
+            <Row label={p.rateMode === 'MANUAL' ? t('gpRateMonthlyValue') : t('gpCompensation')} value={fmtMoney(p.compensationAmount)} />
+            {p.rateMode === 'MANUAL' ? (
+              <>
+                <Row label={t('gpEnteredRates')} value={`${fmtMoney(p.rates?.basicHourlyRate)} · ${fmtMoney(p.rates?.otRate)} · ${fmtMoney(p.rates?.transportAmount)}`} />
+                <Row label={t('gpBasicSalary')} value={fmtMoney(p.basicSalary)} strong />
+                <Row label={t('gpBasicHourlyRate')} value={p.basicHourlyRate.toFixed(4)} strong />
+              </>
+            ) : (
+              <>
+                <Row label={`${t('gpOtRate')} (${p.compensationAmount} ÷ ${p.standardMonthlyHours})`} value={fmtMoney(p.otRate)} />
+                <Row label={`${t('gpSundayStructuralHours')} (${p.otRate} × ${p.sundayStructuralHours})`} value={fmtMoney(p.sundayStructuralAllocation)} />
+                <Row label={t('gpTransportPerHour')} value={`${fmtMoney(p.transportPerHour)} (rate × ${p.transportMultiplier ?? 0.25})`} />
+                <Row label={t('gpBasicSalary')} value={fmtMoney(p.basicSalary)} strong />
+                <Row label={`${t('gpBasicHourlyRate')} (÷ ${p.basicHourlyDivisor})`} value={p.basicHourlyRate.toFixed(4)} strong />
+              </>
+            )}
           </div>
           <div>
             <Row label={`${t('gpNormalHours')} × ${fmtMoney(p.basicHourlyRate)}`} value={`${fmtHours(p.normalHours)} → ${fmtMoney(p.normalPay)}`} />
-            <Row label={`${t('gpHolidayHours')} × ${fmtMoney(p.otRate)}`} value={`${fmtHours(p.holidayHours)} → ${fmtMoney(p.holidayPay)}`} />
             <Row label={`${t('gpSundayHours')} × ${fmtMoney(p.otRate)}`} value={`${fmtHours(p.sundayHours)} → ${fmtMoney(p.sundayPay)}`} />
-            <Row label={t('gpTransport')} value={fmtMoney(p.transportPaid)} />
+            <Row label={`${t('attendanceSectionOt')} × ${fmtMoney(p.otRate)}`} value={`${fmtHours(p.otHours)} → ${fmtMoney(p.otPay)}`} />
+            <Row label={`${t('gpTransport')} (${fmtHours(p.normalHours)} × ${fmtMoney(p.transportPerHour)})`} value={fmtMoney(p.transportPaid)} />
             <div className="border-t border-line mt-2 pt-2">
               <Row label={t('gpSiteEarnings')} value={fmtMoney(p.siteEarnings)} strong />
             </div>
@@ -90,6 +106,9 @@ export function PayrollRecordDetail({ record }: { record: PayrollRecord }) {
           <Card key={idx} className="p-4 border-l-4 border-l-info">
             <SectionTitle icon={<Building2 size={15} />}>
               {t('gpAdditionalSites')} {idx + 1} — {siteName}{site.siteCode ? ` (${site.siteCode})` : ''}
+              <span className="ml-2 rounded-md bg-subtle px-1.5 py-0.5 text-[11px] font-semibold normal-case text-muted">
+                {tierLabelOf(site.role)}
+              </span>
             </SectionTitle>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
               <div>
@@ -99,7 +118,7 @@ export function PayrollRecordDetail({ record }: { record: PayrollRecord }) {
               <div>
                 <Row label={`${t('gpTotalHours')} × ${fmtMoney(site.otRate)}`} value={`${fmtHours(site.totalHours)} → ${fmtMoney(site.siteEarnings)}`} />
                 <Row label={t('gpNormalHours')} value={fmtHours(site.normalHours)} />
-                <Row label={`${t('gpHolidayHours')} / ${t('gpSundayHours')}`} value={`${fmtHours(site.holidayHours)} / ${fmtHours(site.sundayHours)}`} />
+                <Row label={`${t('gpSundayHours')} / ${t('attendanceSectionOt')}`} value={`${fmtHours(site.sundayHours)} / ${fmtHours(site.otHours)}`} />
               </div>
             </div>
           </Card>

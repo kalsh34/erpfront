@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import api from '../../lib/api';
 import { Badge, Button, Card, FormField, LoadingSpinner } from '../../components/ui';
 import { useT } from '../../i18n';
-import { fmtMoney } from './staffPayroll.types';
+import { fmtMoney, STAFF_OT_TYPES } from './staffPayroll.types';
 
 interface TaxTable {
   _id: string;
@@ -40,6 +40,10 @@ export function StaffConfigTab() {
   const [bracketsText, setBracketsText] = useState('0,2000,0\n2000,4000,15\n4000,7000,20\n7000,10000,25\n10000,14000,30\n14000,,35');
   const [effectiveFrom, setEffectiveFrom] = useState(`${new Date().getFullYear()}-01-01`);
 
+  // Overtime pricing: standard monthly hours + one multiplier per overtime type.
+  const [otConfig, setOtConfig] = useState<{ standardMonthlyHours: number; overtimeMultipliers: Record<string, number> } | null>(null);
+  const [savingOt, setSavingOt] = useState(false);
+
   const [ruleName, setRuleName] = useState('Staff Pension (7% / 11%)');
   const [employeePercent, setEmployeePercent] = useState('7');
   const [employerPercent, setEmployerPercent] = useState('11');
@@ -49,12 +53,15 @@ export function StaffConfigTab() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [taxRes, penRes] = await Promise.all([
+      const [taxRes, penRes, cfgRes] = await Promise.all([
         api.get('/payroll-common/tax-brackets', { params: { kind: 'STAFF' } }).catch(() => ({ data: { data: [] } })),
         api.get('/payroll-common/pension-rules', { params: { kind: 'STAFF' } }).catch(() => ({ data: { data: [] } })),
+        api.get('/staff-payroll/config').catch(() => ({ data: { data: null } })),
       ]);
       setTables(taxRes.data.data || []);
       setRules(penRes.data.data || []);
+      const cfg = cfgRes.data?.data;
+      if (cfg) setOtConfig({ standardMonthlyHours: cfg.standardMonthlyHours ?? 208, overtimeMultipliers: cfg.overtimeMultipliers || {} });
       setError(null);
     } catch {
       setError(null);
@@ -89,6 +96,20 @@ export function StaffConfigTab() {
       });
       await load();
     } catch (e) { setError(errMsg(e, 'Failed to create tax table')); }
+  };
+
+  const saveOtConfig = async () => {
+    if (!otConfig) return;
+    setSavingOt(true);
+    setError(null);
+    try {
+      await api.put('/staff-payroll/config', {
+        standardMonthlyHours: Number(otConfig.standardMonthlyHours),
+        overtimeMultipliers: otConfig.overtimeMultipliers,
+      });
+      await load();
+    } catch (e) { setError(errMsg(e, 'Failed to save overtime settings')); }
+    finally { setSavingOt(false); }
   };
 
   const createRule = async () => {
@@ -192,6 +213,56 @@ export function StaffConfigTab() {
           </div>
         </Card>
       </div>
+
+      {/* Overtime types — each type pays hours × hourly rate × its multiplier. */}
+      <Card>
+        <div className="px-5 py-4 border-b border-line">
+          <h3 className="text-base font-semibold text-ink">Overtime types &amp; multipliers</h3>
+          <p className="text-xs text-muted mt-0.5">
+            Hourly rate = contract wage ÷ standard monthly hours. Each overtime type pays hours × that rate × its multiplier. The payroll officer cannot type a wrong multiplier per entry.
+          </p>
+        </div>
+        <div className="p-5 space-y-3">
+          {otConfig ? (
+            <>
+              <div className="max-w-xs">
+                <FormField label="Standard monthly hours (hourly divisor)">
+                  <input
+                    className="v-input"
+                    type="number"
+                    min="1"
+                    value={otConfig.standardMonthlyHours}
+                    onChange={(e) => setOtConfig({ ...otConfig, standardMonthlyHours: Number(e.target.value) })}
+                  />
+                </FormField>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {STAFF_OT_TYPES.map((o) => (
+                  <FormField key={o.value} label={o.label}>
+                    <input
+                      className="v-input"
+                      type="number"
+                      min="0"
+                      max="10"
+                      step="0.05"
+                      value={otConfig.overtimeMultipliers[o.value] ?? o.multiplier}
+                      onChange={(e) => setOtConfig({
+                        ...otConfig,
+                        overtimeMultipliers: { ...otConfig.overtimeMultipliers, [o.value]: Number(e.target.value) },
+                      })}
+                    />
+                  </FormField>
+                ))}
+              </div>
+              <div className="flex justify-end">
+                <Button size="sm" onClick={saveOtConfig} disabled={savingOt}>{savingOt ? t('saving') : t('save')}</Button>
+              </div>
+            </>
+          ) : (
+            <p className="text-xs text-muted">Overtime settings could not be loaded.</p>
+          )}
+        </div>
+      </Card>
     </div>
   );
 }

@@ -19,7 +19,9 @@ export default defineConfig(({ mode }) => {
   return {
     // basicSsl: the QR scanner needs the camera, and browsers only allow the
     // camera on HTTPS (or localhost). Phones on the LAN reach this over https.
-    plugins: [react(), basicSsl()],
+    // VITE_DEV_HTTP=1 keeps local previews on plain http (no self-signed cert);
+    // the default stays https so the guard QR scanner can use the camera.
+    plugins: [react(), ...(process.env.VITE_DEV_HTTP === '1' ? [] : [basicSsl()])],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
@@ -27,6 +29,11 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 3000,
+      // Zips/backups in the project folder can be locked by Explorer/antivirus;
+      // watching them crashed the dev server with EBUSY on Windows.
+      watch: {
+        ignored: ['**/*.zip', '**/dist/**', '**/.qa-artifacts/**'],
+      },
       // Listen on the LAN IP so a phone on the same Wi-Fi can open the app.
       host: true,
       proxy:

@@ -4,17 +4,22 @@ import {
   EmployeeIcon,
   CompanyIcon,
   OperationsIcon,
+  SosIcon,
   SitesIcon,
   AttendanceIcon,
   PayrollIcon,
   StaffPayrollIcon,
   ReportsIcon,
+  SopLibraryIcon,
   ProjectIcon,
   FleetIcon,
   CRMIcon,
   SettingsIcon,
   ProcurementIcon,
   MarketingIcon,
+  // AssistantIcon is only used by the "Ask Vital" entries, which are commented
+  // out below. Uncomment this import when the module comes back.
+  // AssistantIcon,
 } from '../components/ModuleIcons';
 import { UserRole } from '../types';
 import type React from 'react';
@@ -119,6 +124,7 @@ export const MODULE_GROUPS: ModuleGroup[] = [
     navBg: 'bg-surface border-b border-line',
     subFeatures: [
       { label: 'Guards', route: '/guards', icon: OperationsIcon, labelKey: 'navGuards' },
+      { label: 'SOS Alerts', route: '/sos', icon: SosIcon, labelKey: 'navSosAlerts' },
       // Guard Patrols is not ready yet — nav entry and route are commented out
       // until the page ships. The page file and its API stay in the repo.
       // { label: 'Guard Patrols', route: '/guard-patrols', icon: AttendanceIcon, labelKey: 'navGuardPatrols', roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.CEO] },
@@ -168,6 +174,7 @@ export const MODULE_GROUPS: ModuleGroup[] = [
     navBg: 'bg-surface border-b border-line',
     subFeatures: [
       { label: 'Settings', route: '/settings', icon: SettingsIcon, labelKey: 'navSettings' },
+      { label: 'SOP Library', route: '/sop', icon: SopLibraryIcon, labelKey: 'sopLibrary' },
     ],
     roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.FINANCE_OFFICER, UserRole.CEO],
   },
@@ -212,6 +219,21 @@ export const MODULE_GROUPS: ModuleGroup[] = [
     ],
     roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.HEAD, UserRole.CEO],
   },
+  // Ask Vital (assistant) nav group is commented out for now.
+  // {
+  //   id: 'assistant',
+  //   label: 'Ask Vital',
+  //   labelKey: 'assistantTitle',
+  //   color: '#4F46E5',
+  //   bg: 'bg-indigo-50/50 dark:bg-navy-900',
+  //   text: 'text-indigo-900 dark:text-indigo-200',
+  //   borderColor: 'border-indigo-200 dark:border-navy-700',
+  //   navBg: 'bg-surface border-b border-line',
+  //   subFeatures: [
+  //     { label: 'Ask a question', route: '/assistant', icon: AssistantIcon, labelKey: 'assistantNav' },
+  //   ],
+  //   roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO],
+  // },
 ];
 
 const ALL_ROLES: UserRole[] = [
@@ -220,6 +242,26 @@ const ALL_ROLES: UserRole[] = [
 ];
 
 export const MODULES: ModuleDef[] = [
+  // Ask Vital dashboard card is commented out for now.
+  // {
+  //   id: 'assistant',
+  //   label: 'Ask Vital',
+  //   subtitle: 'Ask questions about your data in plain language — answered from the live database, read-only.',
+  //   labelKey: 'assistantTitle',
+  //   subtitleKey: 'assistantSubtitle',
+  //   route: '/assistant',
+  //   icon: AssistantIcon,
+  //   color: '#4F46E5',
+  //   bg: 'bg-surface',
+  //   text: 'text-ink',
+  //   border: 'border-line',
+  //   hoverBorder: 'hover:border-primary-400',
+  //   arrowBg: 'bg-subtle group-hover:bg-primary-600',
+  //   arrowText: 'text-muted group-hover:text-white',
+  //   roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO],
+  //   active: true,
+  //   groupId: 'assistant',
+  // },
   {
     id: 'organization',
     label: 'Organization',
@@ -483,6 +525,25 @@ export const MODULES: ModuleDef[] = [
     active: true,
     groupId: 'reports',
   },
+  {
+    id: 'sop',
+    label: 'SOP Library',
+    subtitle: 'Downloadable step-by-step procedures for every module — preview, Word download or print.',
+    labelKey: 'sopLibrary',
+    subtitleKey: 'sopSubtitle',
+    route: '/sop',
+    icon: SopLibraryIcon,
+    color: '#0F172A',
+    bg: 'bg-surface',
+    text: 'text-ink',
+    border: 'border-line',
+    hoverBorder: 'hover:border-primary-400',
+    arrowBg: 'bg-subtle group-hover:bg-primary-600',
+    arrowText: 'text-muted group-hover:text-white',
+    roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO],
+    active: true,
+    groupId: 'admin',
+  },
 ];
 
 const ROUTE_OVERRIDES: { pattern: RegExp; groupId: string }[] = [
@@ -492,6 +553,7 @@ const ROUTE_OVERRIDES: { pattern: RegExp; groupId: string }[] = [
   { pattern: /^\/companies(\/.*)?$/, groupId: 'company' },
   { pattern: /^\/sites(\/.*)?$/, groupId: 'company' },
   { pattern: /^\/guards(\/.*)?$/, groupId: 'ops' },
+  { pattern: /^\/sos(\/.*)?$/, groupId: 'ops' },
   { pattern: /^\/attendance(\/.*)?$/, groupId: 'ops' },
   { pattern: /^\/rotations(\/.*)?$/, groupId: 'ops' },
   { pattern: /^\/fleet(\/.*)?$/, groupId: 'ops' },
@@ -500,6 +562,7 @@ const ROUTE_OVERRIDES: { pattern: RegExp; groupId: string }[] = [
   { pattern: /^\/settings(\/.*)?$/, groupId: 'admin' },
   { pattern: /^\/contracts(\/.*)?$/, groupId: 'hr' },
   { pattern: /^\/reports(\/.*)?$/, groupId: 'reports' },
+  { pattern: /^\/sop(\/.*)?$/, groupId: 'admin' },
   { pattern: /^\/purchase(\/.*)?$/, groupId: 'procurement' },
   { pattern: /^\/marketing(\/.*)?$/, groupId: 'marketing' },
 ];

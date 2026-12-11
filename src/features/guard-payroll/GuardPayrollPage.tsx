@@ -57,7 +57,7 @@ export default function GuardPayrollPage() {
     guardIssues: { code: string; message: string; count: number; guards: { employeeCode: string; message: string }[] }[];
     issues: { code: string; employeeCode?: string; message: string }[];
     lock: { locked: boolean; runStatus: string | null };
-    rows: { employeeCode: string; guardName: string; sites: { siteName: string; isPrimary: boolean; compensationAmount: number | null; normalHours: number; sundayHours: number; holidayHours: number; source: string }[] }[];
+    rows: { employeeCode: string; guardName: string; sites: { siteId: string; siteName: string; isPrimary: boolean; role?: 'GUARD' | 'SUPERVISOR'; compensationAmount: number | null; normalHours: number; sundayHours: number; source: string }[] }[];
   } | null>(null);
   const [readinessLoading, setReadinessLoading] = useState(false);
   const [readinessError, setReadinessError] = useState('');
@@ -87,8 +87,9 @@ export default function GuardPayrollPage() {
   const [banksInUse, setBanksInUse] = useState<{ bank: string; count: number }[]>([]);
   // Site filter for the records table ('ALL' = no filter).
   const [siteFilter, setSiteFilter] = useState('ALL');
-  // Calculation scope selector: which primary-site group to calculate ('ALL' = every site).
-  const [scopeSite, setScopeSite] = useState('ALL');
+  // Calculation scope: one site, several sites, or all sites.
+  const [scopeAll, setScopeAll] = useState(true);
+  const [scopeSelected, setScopeSelected] = useState<string[]>([]);
   const [scopeSites, setScopeSites] = useState<{ id: string; name: string }[]>([]);
   const [showCalcConfirm, setShowCalcConfirm] = useState(false);
   const [openSkipGroup, setOpenSkipGroup] = useState<string | null>(null);
@@ -194,12 +195,17 @@ export default function GuardPayrollPage() {
     }
   }, []);
 
-  const calculate = async (mode: 'full' | 'remaining' = 'full', siteId: string | null = null, target?: string) => {
+  const calculate = async (
+    mode: 'full' | 'remaining' = 'full',
+    siteId: string | null = null,
+    target?: string,
+    siteIds: string[] | null = null
+  ) => {
     const periodKey = target || `${year}-${String(month).padStart(2, '0')}`;
     setCalculating(true);
     setError(null);
     try {
-      const res = await api.post('/guard-payroll/runs', { periodKey, siteId, mode });
+      const res = await api.post('/guard-payroll/runs', { periodKey, siteId, siteIds, mode });
       const payload = res.data.data;
       const calculated = payload?.partial?.calculated ?? payload?.run?.totals?.guards ?? 0;
       const skipped = payload?.skipped?.length ?? payload?.run?.problems?.length ?? 0;
@@ -288,8 +294,7 @@ export default function GuardPayrollPage() {
           rows: [
             ['Compensation', fmtMoney(p.compensationAmount)],
             ['Normal hours pay', fmtMoney(p.normalPay)],
-            ['Holiday pay', fmtMoney(p.holidayPay)],
-            ['Sunday pay', fmtMoney(p.sundayPay)],
+            ['OT pay', fmtMoney(p.sundayPay)],
             ['Transport (non-taxable)', fmtMoney(p.transportPaid)],
             ['Additional sites', fmtMoney(rec.additionalSites.reduce((s, x) => s + x.siteEarnings, 0))],
             ['Gross earnings', fmtMoney(rec.grossEarnings), true],
@@ -368,6 +373,25 @@ export default function GuardPayrollPage() {
     return null;
   };
 
+  /** Guards whose primary site is in the chosen Calculate scope (guards + ready count).
+   *  Readiness is loaded for the whole period, so the confirmation must count only the scope. */
+  const scopeStats = (() => {
+    if (!readiness) return null;
+    if (scopeAll) return { guards: readiness.guardCount, ready: readiness.readyCount };
+    const selected = new Set(scopeSelected);
+    if (selected.size === 0) return { guards: 0, ready: 0 };
+    const blocked = new Set((readiness.issues || []).filter((i) => i.employeeCode).map((i) => i.employeeCode!));
+    let guards = 0;
+    let ready = 0;
+    for (const row of readiness.rows || []) {
+      const primary = row.sites.find((s) => s.isPrimary);
+      if (!primary || !selected.has(primary.siteId)) continue;
+      guards += 1;
+      if (!blocked.has(row.employeeCode)) ready += 1;
+    }
+    return { guards, ready };
+  })();
+
   return (
     <div className="p-3 sm:p-6 space-y-5">
       <div><h1 className="text-xl font-semibold text-ink">Guard Payroll</h1><p className="mt-1 text-sm text-muted">Prepare attendance, review site-by-site pay, then approve and record payment.</p></div>
@@ -430,17 +454,43 @@ export default function GuardPayrollPage() {
                   </div>
                   {canCalculate && (
                     <>
-                      <div className="w-56">
-                        <Select aria-label="Calculation scope" label="Calculate scope" value={scopeSite} onChange={(e) => setScopeSite(e.target.value)}>
-                          <option value="ALL">All sites</option>
-                          {scopeSites.map((s) => (
-                            <option key={s.id} value={s.id}>{s.name}</option>
-                          ))}
-                        </Select>
+                      <div className="w-64">
+                        <label className="text-xs font-medium text-subtext">Calculate scope</label>
+                        <details className="relative">
+                          <summary className="v-input mt-1 cursor-pointer list-none truncate" aria-label="Calculation scope">
+                            {scopeAll ? 'All sites' : scopeSelected.length ? `${scopeSelected.length} site${scopeSelected.length === 1 ? '' : 's'} selected` : 'Select sites'}
+                          </summary>
+                          <div className="absolute z-40 mt-1 w-72 max-h-64 overflow-auto rounded-lg border border-line bg-surface p-2 shadow-card">
+                            <label className="flex items-center gap-2 px-1 py-1 text-sm font-medium text-ink">
+                              <input
+                                type="checkbox"
+                                checked={scopeAll}
+                                onChange={() => { setScopeAll(!scopeAll); setScopeSelected([]); }}
+                              />
+                              All sites
+                            </label>
+                            <div className="mt-1 border-t border-line pt-1">
+                              {scopeSites.map((s) => (
+                                <label key={s.id} className="flex items-center gap-2 px-1 py-1 text-sm text-ink">
+                                  <input
+                                    type="checkbox"
+                                    checked={!scopeAll && scopeSelected.includes(s.id)}
+                                    onChange={() => {
+                                      setScopeAll(false);
+                                      setScopeSelected((prev) => prev.includes(s.id) ? prev.filter((id) => id !== s.id) : [...prev, s.id]);
+                                    }}
+                                  />
+                                  {s.name}
+                                </label>
+                              ))}
+                              {scopeSites.length === 0 && <p className="px-1 py-1 text-xs text-muted">No sites loaded.</p>}
+                            </div>
+                          </div>
+                        </details>
                       </div>
                       <Button
                         onClick={() => setShowCalcConfirm(true)}
-                        disabled={calculating || readinessLoading || !readiness || !!readiness.lock.locked || (readiness.runLevel?.length ?? 0) > 0 || !readiness.readyCount}
+                        disabled={calculating || readinessLoading || !readiness || !!readiness.lock.locked || (readiness.runLevel?.length ?? 0) > 0 || !scopeStats?.ready}
                         className="flex items-center gap-2"
                       >
                         <Calculator size={16} />
@@ -453,7 +503,7 @@ export default function GuardPayrollPage() {
                         requires="No run-level setup problem; at least one guard ready (contracts, one primary site, site compensation, recorded hours)"
                       />
                       {readiness && !readinessLoading && (readiness.runLevel?.length ?? 0) === 0 && (
-                        <span className="text-xs text-muted">{readiness.readyCount} of {readiness.guardCount} guards ready</span>
+                        <span className="text-xs text-muted">{scopeStats?.ready ?? 0} of {scopeStats?.guards ?? 0} guards in scope ready</span>
                       )}
                     </>
                   )}
@@ -490,7 +540,7 @@ export default function GuardPayrollPage() {
                   )}
                   <div className="flex flex-wrap gap-4 text-sm"><Link className="text-primary-600 hover:underline" to="/guards">Review assignments</Link><Link className="text-primary-600 hover:underline" to="/attendance">Enter attendance</Link><button className="text-primary-600 hover:underline" onClick={() => setTab('compensation')}>Compensation rates</button><button className="text-primary-600 hover:underline" onClick={() => setTab('settings')}>Tax & pension settings</button></div>
                   <button aria-expanded={showReadinessHours} className="text-sm font-medium text-ink hover:underline" onClick={() => setShowReadinessHours(!showReadinessHours)}>{showReadinessHours ? 'Hide' : 'Review'} attendance & rates by guard and site</button>
-                  {showReadinessHours && <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-left text-muted border-b border-line"><th className="p-2">Guard</th><th className="p-2">Site / role</th><th className="p-2 text-right">Compensation</th><th className="p-2 text-right">Normal</th><th className="p-2 text-right">Sunday</th><th className="p-2 text-right">Holiday</th><th className="p-2">Source</th></tr></thead><tbody>{readiness.rows.flatMap(g => g.sites.map((s, i) => <tr key={`${g.employeeCode}-${i}`} className="border-b border-line text-ink"><td className="p-2">{g.employeeCode}</td><td className="p-2">{s.siteName}<small className="block text-muted">{s.isPrimary ? 'Primary' : 'Additional'}</small></td><td className="p-2 text-right">{s.compensationAmount === null ? 'Missing rate' : fmtMoney(s.compensationAmount)}</td><td className="p-2 text-right">{fmtHours(s.normalHours)}</td><td className="p-2 text-right">{fmtHours(s.sundayHours)}</td><td className="p-2 text-right">{fmtHours(s.holidayHours)}</td><td className="p-2">{s.source}</td></tr>))}</tbody></table></div>}
+                  {showReadinessHours && <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-left text-muted border-b border-line"><th className="p-2">Guard</th><th className="p-2">Site / role</th><th className="p-2 text-right">Compensation</th><th className="p-2 text-right">Normal</th><th className="p-2 text-right">OT</th><th className="p-2">Source</th></tr></thead><tbody>{readiness.rows.flatMap(g => g.sites.map((s, i) => <tr key={`${g.employeeCode}-${i}`} className="border-b border-line text-ink"><td className="p-2">{g.employeeCode}</td><td className="p-2">{s.siteName}<small className="block text-muted">{s.isPrimary ? 'Primary' : 'Additional'} · {s.role === 'SUPERVISOR' ? 'Site leader' : 'Guard'}</small></td><td className="p-2 text-right">{s.compensationAmount === null ? 'Missing rate' : fmtMoney(s.compensationAmount)}</td><td className="p-2 text-right">{fmtHours(s.normalHours)}</td><td className="p-2 text-right">{fmtHours(s.sundayHours)}</td><td className="p-2">{s.source}</td></tr>))}</tbody></table></div>}
                 </>}
               </Card>
               {loading ? (
@@ -991,8 +1041,14 @@ export default function GuardPayrollPage() {
       <Modal open={showCalcConfirm} onClose={() => !calculating && setShowCalcConfirm(false)} title="Confirm calculation">
         <div className="space-y-4">
           <p className="text-sm text-muted">
-            Calculate <b>{readiness?.readyCount ?? 0}</b> guard{readiness?.readyCount === 1 ? '' : 's'} in {scopeSite === 'ALL' ? 'all sites' : scopeSites.find((s) => s.id === scopeSite)?.name || 'the selected site'}.
-            {readiness && readiness.guardCount - readiness.readyCount > 0 && <> <b>{readiness.guardCount - readiness.readyCount}</b> will be skipped (view list below).</>}
+            Calculate <b>{scopeStats?.ready ?? 0}</b> guard{scopeStats?.ready === 1 ? '' : 's'} in {scopeAll
+              ? 'all sites'
+              : scopeSelected.length === 0
+                ? 'no site (choose a site first)'
+                : scopeSelected.length === 1
+                  ? scopeSites.find((s) => s.id === scopeSelected[0])?.name || 'the selected site'
+                  : `${scopeSelected.length} selected sites (${scopeSelected.map((id) => scopeSites.find((s) => s.id === id)?.name || id).join(', ')})`}.
+            {scopeStats && scopeStats.guards - scopeStats.ready > 0 && <> <b>{scopeStats.guards - scopeStats.ready}</b> in scope will be skipped (view list below).</>}
           </p>
           {readiness && readiness.guardIssues?.length > 0 && (
             <div className="max-h-40 overflow-auto rounded-lg border border-line p-3 space-y-1">
@@ -1003,7 +1059,12 @@ export default function GuardPayrollPage() {
           )}
           <div className="flex justify-end gap-2">
             <Button variant="outline" disabled={calculating} onClick={() => setShowCalcConfirm(false)}>Cancel</Button>
-            <Button disabled={calculating} onClick={() => calculate('full', scopeSite === 'ALL' ? null : scopeSite)}>{calculating ? 'Calculating…' : 'Confirm'}</Button>
+            <Button
+              disabled={calculating || (!scopeAll && scopeSelected.length === 0)}
+              onClick={() => calculate('full', !scopeAll && scopeSelected.length === 1 ? scopeSelected[0] : null, undefined, scopeAll ? null : scopeSelected)}
+            >
+              {calculating ? 'Calculating…' : 'Confirm'}
+            </Button>
           </div>
         </div>
       </Modal>
