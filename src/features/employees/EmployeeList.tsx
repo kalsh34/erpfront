@@ -629,18 +629,27 @@ export default function EmployeeList() {
                 {/* Compensation — taken from the ACTIVE CONTRACT (the source of truth for pay) */}
                 {(() => {
                   const c = detail?.contract;
+                  const isGuard = selectedEmployee.category === 'GUARD';
                   const money = (n?: number) => (n != null && n !== 0 ? `ETB ${Number(n).toLocaleString()}` : '—');
+                  const basic = Number(c ? c.wage : selectedEmployee.salary) || 0;
+                  const allowances = c
+                    ? isGuard
+                      ? [{ label: t('transportAllowanceEtb'), value: Number(c.transportAllowance) || 0 }]
+                      : [
+                          { label: t('responsibilityAllowanceEtb'), value: Number(c.responsibilityAllowance) || 0 },
+                          { label: t('teleAllowanceEtb'), value: Number(c.teleAllowance) || 0 },
+                          { label: t('taxableTransportEtb'), value: Number(c.taxableTransport) || 0 },
+                          { label: t('nonTaxableAllowanceEtb'), value: Number(c.nonTaxableAllowance) || 0 },
+                        ]
+                    : [{ label: t('transportAllowanceEtb'), value: Number(selectedEmployee.transportAllowance) || 0 }];
+                  const gross = basic + allowances.reduce((sum, a) => sum + a.value, 0);
                   return (
                     <div className="bg-canvas  rounded-xl p-5 space-y-4">
                       <h3 className="text-sm font-semibold text-ink">{t('compensation')}</h3>
                       <div className="grid grid-cols-2 gap-4">
                         {[
-                          { label: t('salary'), value: c ? money(c.wage) : (selectedEmployee.salary ? `ETB ${selectedEmployee.salary.toLocaleString()}` : '—') },
-                          { label: t('transportAllowance'), value: c ? money(c.transportAllowance) : (selectedEmployee.transportAllowance ? `ETB ${selectedEmployee.transportAllowance.toLocaleString()}` : '—') },
-                          ...(c && selectedEmployee.category !== 'GUARD' ? [
-                            { label: t('responsibilityAllowanceEtb'), value: money(c.responsibilityAllowance) },
-                            { label: t('teleAllowanceEtb'), value: money(c.teleAllowance) },
-                          ] : []),
+                          { label: t('salary'), value: money(basic) },
+                          ...allowances.map((a) => ({ label: a.label, value: money(a.value) })),
                           { label: t('bankName'), value: selectedEmployee.bankName || '—' },
                           { label: t('accountNumber'), value: selectedEmployee.accountNumber || '—' },
                         ].map((f) => (
@@ -649,6 +658,14 @@ export default function EmployeeList() {
                             <p className="text-sm font-medium text-ink mt-0.5">{f.value}</p>
                           </div>
                         ))}
+                      </div>
+                      {/* Gross pay = basic salary + allowances for this individual */}
+                      <div className="flex items-center justify-between gap-3 rounded-lg border border-primary-200 bg-primary-50/60 dark:border-primary-900 dark:bg-primary-950/30 px-4 py-3">
+                        <div>
+                          <p className="text-[11px] text-subtext uppercase tracking-wider">{t('grossSalary')}</p>
+                          <p className="text-[11px] text-muted">{t('grossSalaryFormula')}</p>
+                        </div>
+                        <p className="text-base font-bold text-ink tabular-nums">ETB {Number(gross.toFixed(2)).toLocaleString()}</p>
                       </div>
                       {/* Old salary kept from contract updates — full history visible */}
                       {(detail?.contractHistory || []).length > 1 && (

@@ -570,6 +570,25 @@ export default function ContractForm() {
               </div>
             )}
           </div>
+
+          {/* Live gross pay = basic salary + allowances */}
+          {(() => {
+            const basic = Number(form.wage) || 0;
+            const allowances = isGuard
+              ? Number(form.transportAllowance) || 0
+              : (Number(form.responsibilityAllowance) || 0) + (Number(form.teleAllowance) || 0)
+                + (Number(form.taxableTransport) || 0) + (Number(form.nonTaxableAllowance) || 0);
+            const gross = basic + allowances;
+            return (
+              <div className="mt-5 flex items-center justify-between gap-3 rounded-lg border border-primary-200 bg-primary-50/60 dark:border-primary-900 dark:bg-primary-950/30 px-4 py-3">
+                <div>
+                  <p className="text-sm font-medium text-ink">{t('grossSalary')}</p>
+                  <p className="text-xs text-muted">{t('grossSalaryFormula')}</p>
+                </div>
+                <p className="text-base font-bold text-ink tabular-nums">ETB {Number(gross.toFixed(2)).toLocaleString()}</p>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Additional Details */}

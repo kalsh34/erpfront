@@ -16,6 +16,8 @@ export interface PayrollProblem {
   guardName?: string;
   code: string;
   message: string;
+  /** WARNING = the guard was still calculated (e.g. no contract, pension not applied). */
+  level?: 'BLOCKER' | 'WARNING';
 }
 
 export interface PayrollRun {
@@ -60,6 +62,9 @@ export interface PrimarySiteSnapshot {
   rateMode?: 'FORMULA' | 'MANUAL';
   /** Prices the payroll officer entered (MANUAL mode only). */
   rates?: { basicHourlyRate: number; otRate: number; transportAmount: number } | null;
+  /** Transport: calculated per normal hour, or one fixed monthly amount. */
+  transportMode?: 'CALCULATED' | 'FIXED';
+  transportFixedAmount?: number | null;
   /** Deprecated: the old transport % of the remaining amount. */
   transportPercent?: number | null;
   /** Transport per normal hour = basic hourly rate × this factor (0.25). */

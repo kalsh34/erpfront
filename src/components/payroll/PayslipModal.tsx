@@ -40,6 +40,9 @@ interface PayslipData {
       otRate?: number;
       basicSalary?: number;
       transportPercent?: number;
+      /** CALCULATED pays per normal hour; FIXED pays one monthly amount. */
+      transportMode?: 'CALCULATED' | 'FIXED';
+      transportFixedAmount?: number | null;
       /** Transport per normal hour = basic hourly rate × transportMultiplier. */
       transportPerHour?: number;
       transportMultiplier?: number;
@@ -311,7 +314,9 @@ export default function PayslipModal({ isOpen, onClose, recordId, type }: Paysli
                       )}
                       <div className="flex justify-between text-slate-600">
                         <span>
-                          {`Non-taxable Transport (${data.earnings.primarySite.normalHours ?? 0}h × ${data.earnings.primarySite.transportPerHour ?? 0})`}
+                          {data.earnings.primarySite.transportMode === 'FIXED'
+                            ? 'Non-taxable Transport (fixed monthly)'
+                            : `Non-taxable Transport (${data.earnings.primarySite.normalHours ?? 0}h × ${data.earnings.primarySite.transportPerHour ?? 0})`}
                         </span>
                         <span className="font-mono font-medium text-slate-900">{formatETB(data.earnings.primarySite.transportPaid)}</span>
                       </div>

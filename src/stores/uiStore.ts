@@ -3,13 +3,17 @@ import { persist } from 'zustand/middleware';
 
 export type Theme = 'light' | 'dark';
 export type Language = 'en' | 'am';
+export type Calendar = 'gregorian' | 'ethiopian';
 
 interface UIState {
   theme: Theme;
   language: Language;
+  /** Preferred calendar for Fleet dates. Dates are always stored as Gregorian. */
+  calendar: Calendar;
   setTheme: (t: Theme) => void;
   toggleTheme: () => void;
   setLanguage: (l: Language) => void;
+  setCalendar: (c: Calendar) => void;
 }
 
 /** Apply the current theme to <html> (Tailwind dark: reads this class). */
@@ -42,6 +46,7 @@ export const useUIStore = create<UIState>()(
     (set, get) => ({
       theme: 'light',
       language: 'en',
+      calendar: 'gregorian',
       setTheme: (theme) => {
         set({ theme });
         applyTheme(theme);
@@ -56,6 +61,7 @@ export const useUIStore = create<UIState>()(
         set({ language });
         applyLanguage(language);
       },
+      setCalendar: (calendar) => set({ calendar }),
     }),
     {
       name: 'vitalpayroll-ui',

@@ -67,6 +67,7 @@ export function PayrollRecordDetail({ record }: { record: PayrollRecord }) {
             ? 'This post was priced with entered rates: normal hours pay the normal hour rate, Sunday and OT hours pay the OT rate, and transport is paid once when primary-site attendance exists. The monthly value is a reference figure.'
             : 'Structural Sunday allocation decomposes the agreed amount; it is not added again to earnings. Transport is paid once when primary-site attendance exists.'}
           {' '}Pension uses the basic salary of the normal hours worked; Sunday and OT pay, transport and additional-site earnings are excluded.
+          {p.transportMode === 'FIXED' ? ' Transport is a fixed monthly amount for this site.' : ''}
         </p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
           <div>
@@ -81,7 +82,11 @@ export function PayrollRecordDetail({ record }: { record: PayrollRecord }) {
               <>
                 <Row label={`${t('gpOtRate')} (${p.compensationAmount} ÷ ${p.standardMonthlyHours})`} value={fmtMoney(p.otRate)} />
                 <Row label={`${t('gpSundayStructuralHours')} (${p.otRate} × ${p.sundayStructuralHours})`} value={fmtMoney(p.sundayStructuralAllocation)} />
-                <Row label={t('gpTransportPerHour')} value={`${fmtMoney(p.transportPerHour)} (rate × ${p.transportMultiplier ?? 0.25})`} />
+                {p.transportMode === 'FIXED' ? (
+                  <Row label={t('gpTransportFixedAmount')} value={fmtMoney(p.transportFixedAmount)} />
+                ) : (
+                  <Row label={t('gpTransportPerHour')} value={`${fmtMoney(p.transportPerHour)} (rate × ${p.transportMultiplier ?? 0.25})`} />
+                )}
                 <Row label={t('gpBasicSalary')} value={fmtMoney(p.basicSalary)} strong />
                 <Row label={`${t('gpBasicHourlyRate')} (÷ ${p.basicHourlyDivisor})`} value={p.basicHourlyRate.toFixed(4)} strong />
               </>
@@ -91,7 +96,12 @@ export function PayrollRecordDetail({ record }: { record: PayrollRecord }) {
             <Row label={`${t('gpNormalHours')} × ${fmtMoney(p.basicHourlyRate)}`} value={`${fmtHours(p.normalHours)} → ${fmtMoney(p.normalPay)}`} />
             <Row label={`${t('gpSundayHours')} × ${fmtMoney(p.otRate)}`} value={`${fmtHours(p.sundayHours)} → ${fmtMoney(p.sundayPay)}`} />
             <Row label={`${t('attendanceSectionOt')} × ${fmtMoney(p.otRate)}`} value={`${fmtHours(p.otHours)} → ${fmtMoney(p.otPay)}`} />
-            <Row label={`${t('gpTransport')} (${fmtHours(p.normalHours)} × ${fmtMoney(p.transportPerHour)})`} value={fmtMoney(p.transportPaid)} />
+            <Row
+              label={p.transportMode === 'FIXED'
+                ? t('gpTransportFixed')
+                : `${t('gpTransport')} (${fmtHours(p.normalHours)} × ${fmtMoney(p.transportPerHour)})`}
+              value={fmtMoney(p.transportPaid)}
+            />
             <div className="border-t border-line mt-2 pt-2">
               <Row label={t('gpSiteEarnings')} value={fmtMoney(p.siteEarnings)} strong />
             </div>

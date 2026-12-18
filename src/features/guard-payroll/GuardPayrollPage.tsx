@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Calculator, CheckCircle2, ChevronDown, ChevronLeft, ChevronUp, CirclePlus, Clock, Download, Eye, Printer, Undo2, Wallet, Wrench } from 'lucide-react';
+import { AlertTriangle, Calculator, CheckCircle2, ChevronDown, ChevronLeft, ChevronUp, CirclePlus, Clock, Download, Eye, Printer, Trash2, Undo2, Wallet, Wrench } from 'lucide-react';
 import api from '../../lib/api';
 import { Badge, Button, Card, EmptyState, LoadingSpinner, Modal, Select, Tabs } from '../../components/ui';
 import { can, useAuthStore } from '../../stores/authStore';
@@ -49,12 +49,17 @@ export default function GuardPayrollPage() {
   const [busy, setBusy] = useState(false);
   const [actionModal, setActionModal] = useState<{ type: 'return' | 'pay'; runId: string } | null>(null);
   const [confirmAction, setConfirmAction] = useState<{ action: 'submit' | 'check' | 'approve' | 'recalculate'; runId: string } | null>(null);
+  // Wrong calculation: deleting an editable run (its guard records go with it).
+  const [deleteRunId, setDeleteRunId] = useState<string | null>(null);
   const [readiness, setReadiness] = useState<{
     ready: boolean;
     guardCount: number;
     readyCount: number;
     runLevel: { code: string; message: string }[];
+    warnings?: { code: string; employeeCode?: string; message: string }[];
     guardIssues: { code: string; message: string; count: number; guards: { employeeCode: string; message: string }[] }[];
+    guardIssueRows?: { employeeCode: string; guardName?: string; messages: string[] }[];
+    scoped?: boolean;
     issues: { code: string; employeeCode?: string; message: string }[];
     lock: { locked: boolean; runStatus: string | null };
     rows: { employeeCode: string; guardName: string; sites: { siteId: string; siteName: string; isPrimary: boolean; role?: 'GUARD' | 'SUPERVISOR'; compensationAmount: number | null; normalHours: number; sundayHours: number; source: string }[] }[];
@@ -63,12 +68,23 @@ export default function GuardPayrollPage() {
   const [readinessError, setReadinessError] = useState('');
   const [showReadinessHours, setShowReadinessHours] = useState(false);
   const periodKey = `${year}-${String(month).padStart(2, '0')}`;
+  // Calculation scope: one site, several sites, or all sites.
+  const [scopeAll, setScopeAll] = useState(true);
+  const [scopeSelected, setScopeSelected] = useState<string[]>([]);
+  const [scopeSites, setScopeSites] = useState<{ id: string; name: string }[]>([]);
   const loadReadiness = useCallback(async () => {
     setReadinessLoading(true); setReadinessError(''); setReadiness(null);
-    try { const res = await api.get('/guard-payroll/readiness', { params: { periodKey } }); setReadiness(res.data.data); }
+    try {
+      // Readiness follows the scope: with a site picked, only that site's guards
+      // are checked, so the counts and reasons match what Calculate will do.
+      const params: Record<string, string> = { periodKey };
+      if (!scopeAll && scopeSelected.length) params.siteIds = scopeSelected.join(',');
+      const res = await api.get('/guard-payroll/readiness', { params });
+      setReadiness(res.data.data);
+    }
     catch (e: any) { setReadinessError(e.response?.data?.message || 'Unable to verify readiness. Retry before calculating.'); }
     finally { setReadinessLoading(false); }
-  }, [periodKey]);
+  }, [periodKey, scopeAll, scopeSelected]);
   useEffect(() => { if (!detail && tab === 'runs') loadReadiness(); }, [detail, tab, loadReadiness]);
   const [actionText, setActionText] = useState('');
   const [dedModal, setDedModal] = useState<{
@@ -87,10 +103,6 @@ export default function GuardPayrollPage() {
   const [banksInUse, setBanksInUse] = useState<{ bank: string; count: number }[]>([]);
   // Site filter for the records table ('ALL' = no filter).
   const [siteFilter, setSiteFilter] = useState('ALL');
-  // Calculation scope: one site, several sites, or all sites.
-  const [scopeAll, setScopeAll] = useState(true);
-  const [scopeSelected, setScopeSelected] = useState<string[]>([]);
-  const [scopeSites, setScopeSites] = useState<{ id: string; name: string }[]>([]);
   const [showCalcConfirm, setShowCalcConfirm] = useState(false);
   const [openSkipGroup, setOpenSkipGroup] = useState<string | null>(null);
   const [skipSearch, setSkipSearch] = useState('');
@@ -239,6 +251,24 @@ export default function GuardPayrollPage() {
     }
   };
 
+  const handleDeleteRun = async () => {
+    if (!deleteRunId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.delete(`/guard-payroll/runs/${deleteRunId}`);
+      const gone = res.data?.data;
+      setDeleteRunId(null);
+      setDetail(null);
+      await loadRuns();
+      setNotice(`Deleted the ${gone?.status || ''} payroll for ${gone?.periodKey || 'the period'} (${gone?.records ?? 0} guard record${gone?.records === 1 ? '' : 's'}).`);
+    } catch (e) {
+      setError(errMsg(e, 'Unable to delete the payroll run'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const run = detail?.run;
   const canInputDeductions = can(user?.permissions, 'guard-payroll.rates') && !!run && ['DRAFT', 'CALCULATED', 'RETURNED'].includes(run.status);
 
@@ -373,11 +403,22 @@ export default function GuardPayrollPage() {
     return null;
   };
 
-  /** Guards whose primary site is in the chosen Calculate scope (guards + ready count).
-   *  Readiness is loaded for the whole period, so the confirmation must count only the scope. */
+  /** Name of the current Calculate scope, for headings and the confirm dialog. */
+  const scopeLabel = scopeAll
+    ? 'all sites'
+    : scopeSelected.length === 0
+      ? 'no site selected'
+      : scopeSelected.length === 1
+        ? scopeSites.find((s) => s.id === scopeSelected[0])?.name || 'the selected site'
+        : `${scopeSelected.length} selected sites`;
+
+  /** Guards in the chosen Calculate scope (guards + ready count).
+   *  Readiness already follows the scope; the fallback counts locally if it did not. */
   const scopeStats = (() => {
     if (!readiness) return null;
     if (scopeAll) return { guards: readiness.guardCount, ready: readiness.readyCount };
+    if (scopeSelected.length === 0) return { guards: 0, ready: 0 };
+    if (readiness.scoped) return { guards: readiness.guardCount, ready: readiness.readyCount };
     const selected = new Set(scopeSelected);
     if (selected.size === 0) return { guards: 0, ready: 0 };
     const blocked = new Set((readiness.issues || []).filter((i) => i.employeeCode).map((i) => i.employeeCode!));
@@ -500,10 +541,13 @@ export default function GuardPayrollPage() {
                         label="Calculate payroll"
                         does="Calculates every guard in the selected scope who is individually ready — guards with data problems are skipped with a reason, not blocking others."
                         warning="Recalculation replaces the editable calculation for that scope with current inputs; review the results before submitting."
-                        requires="No run-level setup problem; at least one guard ready (contracts, one primary site, site compensation, recorded hours)"
+                        requires="No run-level setup problem; at least one guard ready (one primary site, site compensation, recorded hours). A missing contract does not block pay — pension is then not applied."
                       />
                       {readiness && !readinessLoading && (readiness.runLevel?.length ?? 0) === 0 && (
-                        <span className="text-xs text-muted">{scopeStats?.ready ?? 0} of {scopeStats?.guards ?? 0} guards in scope ready</span>
+                        <span className="text-xs text-muted">
+                          {scopeStats?.ready ?? 0} of {scopeStats?.guards ?? 0} guards in scope ready
+                          {(scopeStats?.guards ?? 0) > 0 && (scopeStats?.ready ?? 0) < (scopeStats?.guards ?? 0) ? ' — see the guards that are not ready below' : ''}
+                        </span>
                       )}
                     </>
                   )}
@@ -514,17 +558,44 @@ export default function GuardPayrollPage() {
               </Card>
 
               <Card className="p-4 space-y-3" data-tour="gp-readiness">
-                <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold text-ink">Setup & readiness — {monthNameOf(month)} {year}</h2><Button variant="outline" disabled={readinessLoading} onClick={loadReadiness}>Refresh readiness</Button></div>
+                <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold text-ink">Setup & readiness — {monthNameOf(month)} {year}{!scopeAll && scopeSelected.length > 0 ? ` · ${scopeLabel}` : ''}</h2><Button variant="outline" disabled={readinessLoading} onClick={loadReadiness}>Refresh readiness</Button></div>
                 {readinessLoading ? <LoadingSpinner /> : readinessError ? <p role="alert" className="text-sm text-danger-text">{readinessError}</p> : readiness && <>
                   <p role="status" className="text-sm text-muted"><Badge variant={readiness.lock.locked ? 'info' : (readiness.runLevel?.length ?? 0) > 0 ? 'danger' : readiness.ready ? 'success' : 'warning'}>{readiness.lock.locked ? 'Saved payroll — locked' : (readiness.runLevel?.length ?? 0) > 0 ? 'Run blocked' : readiness.ready ? 'Ready to calculate' : `Ready: ${readiness.readyCount} of ${readiness.guardCount}`}</Badge> <span className="ml-2">{readiness.lock.locked ? `Attendance locked (${readiness.lock.runStatus}). Open the saved run to review.` : 'Attendance is editable. Refresh after making corrections.'}</span></p>
                   {(readiness.runLevel?.length ?? 0) > 0 && (
                     <div className="rounded-lg border border-danger-line bg-danger-subtle/60 p-3">
                       <p className="text-sm font-semibold text-danger-text">Run-level blockers — these stop ALL calculations:</p>
                       <ul className="mt-1 list-disc pl-5 text-sm text-danger-text">{readiness.runLevel!.map((l, i) => <li key={i}>{l.message}</li>)}</ul>
-                      <Link className="mt-1 inline-block text-sm text-primary-600 hover:underline" to="/settings">Open tax & pension settings</Link>
+                      {readiness.runLevel!.some((l) => l.code.includes('STATUTORY') || l.code.includes('PENSION')) ? (
+                        <Link className="mt-1 inline-block text-sm text-primary-600 hover:underline" to="/settings">Open tax & pension settings</Link>
+                      ) : readiness.runLevel!.some((l) => l.code === 'NO_GUARDS') ? (
+                        <Link className="mt-1 inline-block text-sm text-primary-600 hover:underline" to="/guards">Open guards & assignments</Link>
+                      ) : null}
                     </div>
                   )}
-                  {(readiness.guardIssues?.length ?? 0) > 0 && (
+                  {(readiness.warnings?.length ?? 0) > 0 && (
+                    <div className="rounded-lg border border-line bg-surface p-3">
+                      <p className="text-sm font-semibold text-ink">Guards paid without pension — {readiness.warnings!.length} guard{readiness.warnings!.length === 1 ? '' : 's'} still in scope. This does not stop the calculation:</p>
+                      <p className="mt-1 text-xs text-muted break-words">{readiness.warnings!.map((w) => w.employeeCode).filter(Boolean).join(', ') || readiness.warnings![0].message}</p>
+                    </div>
+                  )}
+                  {readiness.scoped && (readiness.guardIssueRows?.length ?? 0) > 0 && (
+                    <div className="rounded-lg border border-warning-line bg-warning-subtle/40 p-3">
+                      <p className="text-sm font-semibold text-ink">
+                        {readiness.readyCount} of {readiness.guardCount} guards ready at {scopeLabel}. Fix these {readiness.guardIssueRows!.length} guard{readiness.guardIssueRows!.length === 1 ? '' : 's'}:
+                      </p>
+                      <ul className="mt-2 space-y-2">
+                        {readiness.guardIssueRows!.map((g) => (
+                          <li key={g.employeeCode} className="rounded border border-line bg-surface px-3 py-2">
+                            <p className="text-sm font-medium text-ink">{g.guardName || g.employeeCode}{g.guardName ? ` · ${g.employeeCode}` : ''}</p>
+                            <ul className="mt-1 list-disc pl-5 text-xs text-muted">
+                              {g.messages.map((m, i) => <li key={i}>{m}</li>)}
+                            </ul>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {!readiness.scoped && (readiness.guardIssues?.length ?? 0) > 0 && (
                     <div className="rounded-lg border border-warning-line bg-warning-subtle/40 p-3">
                       <p className="text-sm font-semibold text-ink">Per-guard blockers — {readiness.readyCount} of {readiness.guardCount} guards are skipped:</p>
                       <div className="mt-2 space-y-1">
@@ -609,7 +680,8 @@ export default function GuardPayrollPage() {
                     <Badge variant="info">Scope: {detail.partial.scopeSiteName || 'site'}</Badge>
                   )}
                   <span className="text-xs text-subtext">
-                    Calculated: {run.totals.guards} · Skipped: {run.problems.length}
+                    Calculated: {run.totals.guards} · Skipped: {run.problems.filter((p) => p.level !== 'WARNING').length}
+                    {run.problems.some((p) => p.level === 'WARNING') ? ` · Warnings: ${run.problems.filter((p) => p.level === 'WARNING').length}` : ''}
                   </span>
                 </div>
               </div>
@@ -646,6 +718,12 @@ export default function GuardPayrollPage() {
                     title="Adds only guards that have no record yet; existing records are never touched or duplicated"
                   >
                     <CirclePlus size={14} className="inline mr-1.5" />Calculate remaining ({detail!.partial!.missing})
+                  </Button>
+                )}
+                {canCalculate && ['DRAFT', 'CALCULATED', 'RETURNED'].includes(run.status) && (
+                  <Button variant="outline" disabled={busy} onClick={() => setDeleteRunId(run._id)} className="flex items-center gap-1.5 text-danger-text">
+                    <Trash2 size={14} />
+                    Delete run
                   </Button>
                 )}
                 <div className="relative inline-block text-left">
@@ -761,7 +839,7 @@ export default function GuardPayrollPage() {
                 <div className="flex items-center justify-between gap-3 flex-wrap mb-2">
                   <h3 className="flex items-center gap-2 text-sm font-semibold text-danger-text">
                     <AlertTriangle size={15} />
-                    Skipped guards — {run.problems.length} guard entr{run.problems.length === 1 ? 'y' : 'ies'} in {groupedProblems.length} group{groupedProblems.length === 1 ? '' : 's'}
+                    Skipped / warning guards — {run.problems.length} guard entr{run.problems.length === 1 ? 'y' : 'ies'} in {groupedProblems.length} group{groupedProblems.length === 1 ? '' : 's'}
                   </h3>
                   <div className="flex items-center gap-2 flex-wrap">
                     <input
@@ -1065,6 +1143,20 @@ export default function GuardPayrollPage() {
             >
               {calculating ? 'Calculating…' : 'Confirm'}
             </Button>
+          </div>
+        </div>
+      </Modal>
+      <Modal open={!!deleteRunId} onClose={() => !busy && setDeleteRunId(null)} title="Delete this payroll run">
+        <div className="space-y-4">
+          <p className="text-sm text-muted">
+            Delete the {run ? `${monthLabelOf(run.periodKey)} ${run.status}` : ''} payroll for {detail?.records.length ?? 0} guard record{(detail?.records.length ?? 0) === 1 ? '' : 's'}?
+            The calculation and its guard records are removed, so you can calculate the period again with the correct site or inputs.
+          </p>
+          <p className="text-sm text-danger-text">This cannot be undone. Download the Full Payroll Register first if you need a copy.</p>
+          <p className="text-xs text-muted">Only a draft, calculated or returned run can be deleted. A submitted, approved or paid run must be returned for correction first; a paid run cannot be deleted.</p>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" disabled={busy} onClick={() => setDeleteRunId(null)}>Cancel</Button>
+            <Button disabled={busy} onClick={handleDeleteRun}>{busy ? 'Deleting…' : 'Delete run'}</Button>
           </div>
         </div>
       </Modal>

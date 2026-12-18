@@ -11,6 +11,8 @@ const ROLES: Role[] = ['GUARD_MALE', 'GUARD_FEMALE', 'SITE_LEADER', 'SHIFT_LEADE
 
 /** FORMULA derives every price from the agreed amount; MANUAL uses the prices as typed. */
 type RateMode = 'FORMULA' | 'MANUAL';
+/** CALCULATED pays transport per normal hour; FIXED pays one monthly amount. */
+type TransportMode = 'CALCULATED' | 'FIXED';
 
 interface SiteOption { _id: string; siteName: string; siteCode?: string }
 
@@ -37,6 +39,9 @@ interface CompensationRow {
   rateMode?: RateMode;
   /** Prices the payroll officer typed — only read when rateMode is MANUAL. */
   rates?: EnteredRates | null;
+  /** Transport: calculated per normal hour, or one fixed monthly amount. */
+  transportMode?: TransportMode;
+  transportFixedAmount?: number | null;
   effectiveFrom: string;
   effectiveTo?: string | null;
   isCurrent: boolean;
@@ -86,6 +91,10 @@ const roleOf = (row: CompensationRow): Role => {
   return 'GUARD_MALE';
 };
 const modeOf = (row: CompensationRow): RateMode => (row.rateMode === 'MANUAL' ? 'MANUAL' : 'FORMULA');
+const transportOf = (row: CompensationRow): { mode: TransportMode; fixed: number | null } =>
+  row.transportMode === 'FIXED'
+    ? { mode: 'FIXED', fixed: row.transportFixedAmount ?? 0 }
+    : { mode: 'CALCULATED', fixed: null };
 const tierKey = (siteId: string, role: Role) => `${siteId}:${role}`;
 
 /** Rates a row actually prices at, whether they were entered or derived. */
@@ -145,6 +154,8 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
   const [editSite, setEditSite] = useState<string | null>(null);
   const [editRole, setEditRole] = useState<Role>('GUARD_MALE');
   const [editMode, setEditMode] = useState<RateMode>('FORMULA');
+  const [editTransportMode, setEditTransportMode] = useState<TransportMode>('CALCULATED');
+  const [editFixed, setEditFixed] = useState('');
   const [editAmount, setEditAmount] = useState('');
   const [editRates, setEditRates] = useState<RateInputs>(BLANK_RATES);
   const [editFrom, setEditFrom] = useState('');
@@ -156,6 +167,8 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
   const [newSite, setNewSite] = useState('');
   const [newRole, setNewRole] = useState<Role>('GUARD_MALE');
   const [newMode, setNewMode] = useState<RateMode>('FORMULA');
+  const [newTransportMode, setNewTransportMode] = useState<TransportMode>('CALCULATED');
+  const [newFixed, setNewFixed] = useState('');
   const [newAmount, setNewAmount] = useState('');
   const [newRates, setNewRates] = useState<RateInputs>(BLANK_RATES);
   const [newFrom, setNewFrom] = useState('');
@@ -248,12 +261,15 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
   });
 
   /** Monthly value of the typed prices — shown for reference only, never sent. */
-  const monthlyPreview = (r: RateInputs) => {
+  const monthlyPreview = (r: RateInputs, transportMode: TransportMode, fixed: string) => {
     const basic = Number(r.basicHourlyRate);
     const ot = Number(r.otRate);
     if (!(basic > 0) || !(ot > 0)) return '—';
     const monthly = basic * config.basicHourlyDivisor + ot * config.sundayStructuralHours;
-    return `${fmtMoney(monthly)} + transport ${fmtMoney(basic * config.transportMultiplier)}/normal hour`;
+    const transportText = transportMode === 'FIXED'
+      ? `${t('gpTransportFixed')}: ${fmtMoney(Number(fixed) || 0)}`
+      : `transport ${fmtMoney(basic * config.transportMultiplier)}/normal hour`;
+    return `${fmtMoney(monthly)} + ${transportText}`;
   };
 
   /** Fill in the tiers that no site has yet: five rates for each active site. */
@@ -279,7 +295,9 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
         role: newRole,
         effectiveFrom: newFrom,
         notes: `Initial ${roleLabel(newRole)} ${newMode === 'MANUAL' ? 'rates' : 'compensation'}`,
+        transportMode: newTransportMode,
       };
+      if (newTransportMode === 'FIXED') body.transportFixedAmount = Number(newFixed);
       if (newMode === 'MANUAL') {
         body.rateMode = 'MANUAL';
         body.rates = ratePayload(newRates);
@@ -288,6 +306,7 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
       }
       await api.post('/guard-payroll/compensations', body);
       setNewSite(''); setNewAmount(''); setNewFrom(''); setNewRates(BLANK_RATES); setNewMode('FORMULA');
+      setNewTransportMode('CALCULATED'); setNewFixed('');
       await load();
       setNotice('Site rate saved. Review attendance and recalculate any editable payroll to apply it.');
     } catch (e) { onError(errMsg(e)); }
@@ -301,6 +320,9 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
     setEditSite(siteId);
     setEditRole(role);
     setEditMode(row ? modeOf(row) : 'FORMULA');
+    const transport = row ? transportOf(row) : { mode: 'CALCULATED' as TransportMode, fixed: null };
+    setEditTransportMode(transport.mode);
+    setEditFixed(transport.fixed != null ? String(transport.fixed) : '');
     setEditAmount(row ? String(row.compensationAmount) : '');
     setEditRates(row?.rates
       ? {
@@ -323,6 +345,7 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
   const saveEdit = async () => {
     if (!editSite || !editFrom) return;
     if (editMode === 'FORMULA' ? !editAmount : !rateInputsValid(editRates)) return;
+    if (editTransportMode === 'FIXED' && !(Number(editFixed) > 0)) return;
     if (editLocked.length) {
       onError(`${t('gpRateLockedTooltip')} (${editLocked.join(', ')})`);
       return;
@@ -334,7 +357,9 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
         effectiveFrom: editFrom,
         notes: editNotes,
         reason: editNotes || `${roleLabel(editRole)} ${correctingRow ? 'correction' : 'setup'}`,
+        transportMode: editTransportMode,
       };
+      if (editTransportMode === 'FIXED') body.transportFixedAmount = Number(editFixed);
       if (editMode === 'MANUAL') {
         // Prices are the source; the divisors would only shape the reference value.
         body.rateMode = 'MANUAL';
@@ -392,7 +417,7 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
           </Button>
         </div>
         <p className="text-xs text-muted mb-3">Rates for ONE post (male guard, female guard, site leader, shift leader or supervisor), not client billing or contract wage. Use the first day of a payroll month; mid-month rate changes require segmented payroll. {t('gpSeedTiersHint')}</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
           <Select aria-label="Post priced by this rate" label="Post priced" value={newRole} onChange={(e) => { setNewRole(e.target.value as Role); setNewSite(''); }}>
             {ROLES.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
           </Select>
@@ -409,10 +434,17 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
               <FormField label={t('gpRateOtRate')}><input aria-label={t('gpRateOtRate')} className="v-input" type="number" min="0.0001" step="0.0001" value={newRates.otRate} onChange={e => setNewRates({ ...newRates, otRate: e.target.value })} /></FormField>
             </>
           )}
+          <Select aria-label={t('gpTransportMode')} label={t('gpTransportMode')} value={newTransportMode} onChange={(e) => setNewTransportMode(e.target.value as TransportMode)}>
+            <option value="CALCULATED">{t('gpTransportModeCalculated')}</option>
+            <option value="FIXED">{t('gpTransportModeFixed')}</option>
+          </Select>
+          {newTransportMode === 'FIXED' && (
+            <FormField label={t('gpTransportFixedAmount')}><input aria-label={t('gpTransportFixedAmount')} className="v-input" type="number" min="0.01" step="0.01" value={newFixed} onChange={e => setNewFixed(e.target.value)} /></FormField>
+          )}
           <FormField label="Effective start date"><input aria-label="Effective start date" className="v-input" type="date" value={newFrom} onChange={e => setNewFrom(e.target.value)} /></FormField>
           <Button
             onClick={addCompensation}
-            disabled={saving || !newSite || !newFrom || (newMode === 'FORMULA' ? !(Number(newAmount) > 0) : !rateInputsValid(newRates))}
+            disabled={saving || !newSite || !newFrom || (newMode === 'FORMULA' ? !(Number(newAmount) > 0) : !rateInputsValid(newRates)) || (newTransportMode === 'FIXED' && !(Number(newFixed) > 0))}
           >
             {saving ? 'Saving…' : 'Save rate'}
           </Button>
@@ -420,7 +452,7 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
         {newMode === 'MANUAL' && (
           <div className="mt-3 rounded-lg border border-line bg-subtle p-3 text-xs text-muted space-y-1">
             <p>{t('gpRateModeHint')}</p>
-            <p>{t('gpRateMonthlyValue')}: <b className="text-ink">{monthlyPreview(newRates)}</b></p>
+            <p>{t('gpRateMonthlyValue')}: <b className="text-ink">{monthlyPreview(newRates, newTransportMode, newFixed)}</b></p>
           </div>
         )}
       </Card>}
@@ -482,10 +514,21 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
                           <Badge variant="info">{t('gpRateEnteredBadge')}</Badge>
                         </span>
                       )}
+                      {row && transportOf(row).mode === 'FIXED' && (
+                        <span className="ml-2 inline-block align-middle">
+                          <Badge variant="warning">{t('gpTransportModeFixed')}</Badge>
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right text-muted">{row && rates ? fmtMoney(rates.basicHourlyRate) : '—'}</td>
                     <td className="px-4 py-3 text-right text-muted">{row && rates ? fmtMoney(rates.otRate) : '—'}</td>
-                    <td className="px-4 py-3 text-right text-muted">{row && rates ? fmtMoney(rates.transport) : '—'}</td>
+                    <td className="px-4 py-3 text-right text-muted">
+                      {row && rates
+                        ? (transportOf(row).mode === 'FIXED'
+                          ? `${fmtMoney(transportOf(row).fixed)} ${t('gpTransportFixedShort')}`
+                          : `${fmtMoney(rates.transport)}/h`)
+                        : '—'}
+                    </td>
                     <td className="px-4 py-3 text-muted">{row ? fmtDate(row.effectiveFrom) : '—'}</td>
                     <td className="px-4 py-3 text-center">
                       {history.length > 0 ? (
@@ -544,6 +587,15 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
                             <option value="FORMULA">{t('gpRateModeFormula')}</option>
                             <option value="MANUAL">{t('gpRateModeManual')}</option>
                           </Select>
+                          <Select label={t('gpTransportMode')} value={editTransportMode} onChange={(e) => setEditTransportMode(e.target.value as TransportMode)}>
+                            <option value="CALCULATED">{t('gpTransportModeCalculated')}</option>
+                            <option value="FIXED">{t('gpTransportModeFixed')}</option>
+                          </Select>
+                          {editTransportMode === 'FIXED' && (
+                            <FormField label={t('gpTransportFixedAmount')}>
+                              <input className="v-input w-full" type="number" min="0.01" step="0.01" value={editFixed} onChange={(e) => setEditFixed(e.target.value)} />
+                            </FormField>
+                          )}
                           {editMode === 'FORMULA' ? (
                             <FormField label={t('gpCompensation')}>
                               <input className="v-input w-full" type="number" min="0" step="0.01" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} />
@@ -568,7 +620,7 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
                             <Button variant="secondary" onClick={() => setEditKey(null)}>{t('cancel')}</Button>
                             <Button
                               onClick={saveEdit}
-                              disabled={saving || (editMode === 'FORMULA' ? !editAmount : !rateInputsValid(editRates)) || editLocked.length > 0}
+                              disabled={saving || (editMode === 'FORMULA' ? !editAmount : !rateInputsValid(editRates)) || (editTransportMode === 'FIXED' && !(Number(editFixed) > 0)) || editLocked.length > 0}
                             >
                               <Save size={13} />
                               {t('save')}
@@ -578,7 +630,7 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
                         {editMode === 'MANUAL' && (
                           <div className="mt-3 rounded-lg border border-line bg-subtle p-3 text-xs text-muted space-y-1">
                             <p>{t('gpRateModeHint')}</p>
-                            <p>{t('gpRateMonthlyValue')}: <b className="text-ink">{monthlyPreview(editRates)}</b></p>
+                            <p>{t('gpRateMonthlyValue')}: <b className="text-ink">{monthlyPreview(editRates, editTransportMode, editFixed)}</b></p>
                           </div>
                         )}
                         {editMode === 'FORMULA' && (
@@ -619,7 +671,12 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
                               return (
                                 <li key={h._id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-muted">
                                   <span className="font-medium text-ink">{h.compensationAmount.toLocaleString()}</span>
-                                  <span>Normal {fmtMoney(hRates.basicHourlyRate)} · OT {fmtMoney(hRates.otRate)} · Transport {fmtMoney(hRates.transport)}</span>
+                                  <span>
+                                    Normal {fmtMoney(hRates.basicHourlyRate)} · OT {fmtMoney(hRates.otRate)} · Transport{' '}
+                                    {transportOf(h).mode === 'FIXED'
+                                      ? `${fmtMoney(transportOf(h).fixed)} ${t('gpTransportFixedShort')}`
+                                      : `${fmtMoney(hRates.transport)}/h`}
+                                  </span>
                                   {modeOf(h) === 'MANUAL' && <Badge variant="info">{t('gpRateEnteredBadge')}</Badge>}
                                   <span>
                                     {fmtDate(h.effectiveFrom)} → {fmtDate(h.effectiveTo)}

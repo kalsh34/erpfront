@@ -23,8 +23,23 @@ interface Contract {
   contractEndDate?: string;
   contractType: string;
   wage: number;
+  responsibilityAllowance?: number;
+  teleAllowance?: number;
+  taxableTransport?: number;
+  nonTaxableAllowance?: number;
+  transportAllowance?: number;
   status: string;
 }
+
+/** Gross pay = basic salary (wage) + all allowances for this employee. */
+const grossSalary = (emp: Employee, c: Contract) => {
+  const basic = Number(c.wage) || 0;
+  const allowances = emp.category === 'GUARD'
+    ? Number(c.transportAllowance) || 0
+    : (Number(c.responsibilityAllowance) || 0) + (Number(c.teleAllowance) || 0)
+      + (Number(c.taxableTransport) || 0) + (Number(c.nonTaxableAllowance) || 0);
+  return basic + allowances;
+};
 
 const CONTRACT_STATUS_KEYS: Record<string, DictKey> = {
   ACTIVE: 'active',
@@ -195,6 +210,7 @@ export default function ContractList() {
                     <th className="text-left px-5 py-3 text-xs font-semibold text-muted uppercase tracking-wider">{t('contractType')}</th>
                     <th className="text-left px-5 py-3 text-xs font-semibold text-muted uppercase tracking-wider">{t('status')}</th>
                     <th className="text-left px-5 py-3 text-xs font-semibold text-muted uppercase tracking-wider">{t('wage')}</th>
+                    <th className="text-left px-5 py-3 text-xs font-semibold text-muted uppercase tracking-wider">{t('grossSalary')}</th>
                     <th className="text-left px-5 py-3 text-xs font-semibold text-muted uppercase tracking-wider">{t('startDate')}</th>
                     <th className="text-right px-5 py-3 text-xs font-semibold text-muted uppercase tracking-wider">{t('action')}</th>
                   </tr>
@@ -236,6 +252,9 @@ export default function ContractList() {
                         </td>
                         <td className="px-5 py-3.5 text-sm text-ink">
                           {contract ? `ETB ${contract.wage.toLocaleString()}` : '—'}
+                        </td>
+                        <td className="px-5 py-3.5 text-sm font-medium text-ink tabular-nums">
+                          {contract ? `ETB ${Number(grossSalary(emp, contract).toFixed(2)).toLocaleString()}` : '—'}
                         </td>
                         <td className="px-5 py-3.5 text-sm text-muted">
                           {contract?.contractStartDate ? formatDate(lang, contract.contractStartDate) : '—'}
