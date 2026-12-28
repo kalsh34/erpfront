@@ -4,7 +4,8 @@ import { ArrowLeft, Printer, Send, Ban, CheckCircle2 } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
-import { useAuthStore, can } from '../../stores/authStore';
+import { useCalendar } from '../../components/ui/CalendarDate';
+import { useCan } from '../../stores/authStore';
 import { marketing, apiError } from './api';
 import { printProforma } from './proformaDocument';
 import {
@@ -20,11 +21,12 @@ import {
 } from './types';
 
 export default function ProformaDetailPage() {
+  useCalendar();
   const { id = '' } = useParams();
   const navigate = useNavigate();
-  const user = useAuthStore((s) => s.user);
-  const canIssue = user ? can(user.permissions, 'proforma.issue') : false;
-  const canManage = user ? can(user.permissions, 'service.manage', 'proforma.issue') : false;
+  const may = useCan();
+  const canIssue = may('proforma.issue');
+  const canManage = may('proforma.status');
 
   const [proforma, setProforma] = useState<Proforma | null>(null);
   const [loading, setLoading] = useState(true);

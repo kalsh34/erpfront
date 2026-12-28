@@ -7,6 +7,7 @@ import {
   MyShiftsData, GuardShiftRow,
 } from './guardApi';
 import { useT } from '../../i18n';
+import { useCalendar } from '../../components/ui/CalendarDate';
 
 function elapsedSince(iso: string, now: number): string {
   const ms = Math.max(0, now - new Date(iso).getTime());
@@ -17,6 +18,7 @@ function elapsedSince(iso: string, now: number): string {
 
 export default function GuardDashboardPage() {
   const t = useT();
+  useCalendar();
   const [data, setData] = useState<MyShiftsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);

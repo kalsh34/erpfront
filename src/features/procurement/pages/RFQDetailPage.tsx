@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../../../lib/api';
+import { useCan } from '../../../stores/authStore';
 import {
   ArrowLeft,
   Printer,
@@ -15,8 +16,10 @@ import {
 import { PurchaseStatusBadge } from '../components/PurchaseStatusBadge';
 import { PurchasePrintModal } from '../components/PurchasePrintModal';
 import { useP } from '../i18n';
+import { DateText } from '../../../components/ui';
 
 export const RFQDetailPage: React.FC = () => {
+  const may = useCan();
   const t = useP();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -164,7 +167,7 @@ export const RFQDetailPage: React.FC = () => {
             <Printer size={14} /> {t('Print / PDF')}
           </button>
 
-          {rfq.status === 'DRAFT' && (
+          {rfq.status === 'DRAFT' && may('purchase.submit') && (
             <button
               onClick={handleSubmit}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-500 shadow-xs"
@@ -173,7 +176,7 @@ export const RFQDetailPage: React.FC = () => {
             </button>
           )}
 
-          {rfq.status === 'SUBMITTED' && (
+          {rfq.status === 'SUBMITTED' && may('purchase.send') && (
             <button
               onClick={handleSend}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-sky-600 text-white rounded-lg text-xs font-medium hover:bg-sky-500 shadow-xs"
@@ -182,7 +185,7 @@ export const RFQDetailPage: React.FC = () => {
             </button>
           )}
 
-          {['SENT_TO_VENDOR', 'QUOTATION_RECEIVED', 'UNDER_EVALUATION'].includes(rfq.status) && (
+          {['SENT_TO_VENDOR', 'QUOTATION_RECEIVED', 'UNDER_EVALUATION'].includes(rfq.status) && may('purchase.quote') && (
             <button
               onClick={() => setIsQuoteModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-medium hover:bg-indigo-500 shadow-xs"
@@ -191,7 +194,7 @@ export const RFQDetailPage: React.FC = () => {
             </button>
           )}
 
-          {['QUOTATION_RECEIVED', 'UNDER_EVALUATION'].includes(rfq.status) && (
+          {['QUOTATION_RECEIVED', 'UNDER_EVALUATION'].includes(rfq.status) && may('purchase.approve') && (
             <>
               <button
                 onClick={handleApprove}
@@ -208,7 +211,7 @@ export const RFQDetailPage: React.FC = () => {
             </>
           )}
 
-          {rfq.status === 'APPROVED' && (
+          {rfq.status === 'APPROVED' && may('purchase.convert') && (
             <button
               onClick={() => setIsConvertModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-500 shadow-xs"
@@ -240,7 +243,7 @@ export const RFQDetailPage: React.FC = () => {
               <PurchaseStatusBadge status={rfq.status} size="md" />
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              {t('Created on')} {new Date(rfq.rfqDate).toLocaleDateString()} {t('by')}{' '}
+              {t('Created on')} <DateText value={rfq.rfqDate} /> {t('by')}{' '}
               <span className="font-medium text-slate-700 dark:text-slate-200">
                 {rfq.buyerId ? `${rfq.buyerId.firstName} ${rfq.buyerId.lastName}` : 'Buyer'}
               </span>
@@ -290,7 +293,7 @@ export const RFQDetailPage: React.FC = () => {
             </p>
             <p className="text-slate-700 dark:text-slate-300 mt-1">
               <span className="text-slate-400">{t('Expected Delivery:')}</span>{' '}
-              {rfq.expectedDeliveryDate ? new Date(rfq.expectedDeliveryDate).toLocaleDateString()               : t('Not specified')}
+              {rfq.expectedDeliveryDate ? <DateText value={rfq.expectedDeliveryDate} /> : t('Not specified')}
             </p>
           </div>
 

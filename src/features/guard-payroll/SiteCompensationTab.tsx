@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { History, Lock, Pencil, Plus, Save } from 'lucide-react';
 import api from '../../lib/api';
-import { Badge, Button, Card, FormField, LoadingSpinner, Select, InfoTooltip } from '../../components/ui';
+import { Badge, Button, Card, DateInput, FormField, LoadingSpinner, Select, InfoTooltip, calendarDateText } from '../../components/ui';
 import { can, useAuthStore } from '../../stores/authStore';
-import { useT } from '../../i18n';
+import { useUIStore } from '../../stores/uiStore';
+import { useLang, useT } from '../../i18n';
 
 /** Five rate tiers per site: the guard post splits by gender, then the three leader posts. */
 type Role = 'GUARD_MALE' | 'GUARD_FEMALE' | 'SITE_LEADER' | 'SHIFT_LEADER' | 'SUPERVISOR';
@@ -46,7 +47,9 @@ interface CompensationRow {
   effectiveTo?: string | null;
   isCurrent: boolean;
   notes?: string;
+  /** Effective values for display; formulaOverrides contains only saved site settings. */
   formula?: SiteFormula;
+  formulaOverrides?: SiteFormula | null;
   changeHistory?: { previousAmount: number; newAmount: number; reason?: string; changedAt: string }[];
   /** Months whose payroll already left the editable states — this row can no longer be corrected. */
   lockedPeriods?: string[];
@@ -73,10 +76,15 @@ interface RateInputs {
 }
 const BLANK_RATES: RateInputs = { basicHourlyRate: '', otRate: '' };
 
-const fmtDate = (d?: string | null) =>
-  d
-    ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-    : '—';
+/** Text state for the optional per-rate formula overrides ('' = use global). */
+interface FormulaInputs {
+  transportMultiplier: string;
+  standardMonthlyHours: string;
+  sundayStructuralHours: string;
+  basicHourlyDivisor: string;
+}
+const BLANK_FORMULA: FormulaInputs = { transportMultiplier: '', standardMonthlyHours: '', sundayStructuralHours: '', basicHourlyDivisor: '' };
+
 
 const fmtMoney = (n?: number | null) =>
   n === undefined || n === null || !Number.isFinite(n)
@@ -136,8 +144,11 @@ function ratesOf(row: CompensationRow, config: EngineConfig) {
  */
 export function SiteCompensationTab({ onError }: { onError: (msg: string | null) => void }) {
   const t = useT();
+  const lang = useLang();
+  const calendar = useUIStore((s) => s.calendar);
+  const fmtDate = (d?: string | null) => calendarDateText(d, calendar, lang);
   const { user } = useAuthStore();
-  const canEdit = can(user?.permissions, 'guard-payroll.rates');
+  const canEdit = can(user?.permissions, 'guard-payroll.site-rates');
 
   const [sites, setSites] = useState<SiteOption[]>([]);
   const [rows, setRows] = useState<CompensationRow[]>([]);
@@ -161,7 +172,7 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
   const [editFrom, setEditFrom] = useState('');
   const [editNotes, setEditNotes] = useState('');
   // Optional per-tier formula overrides ('' = use the global default).
-  const [editFormula, setEditFormula] = useState({ transportMultiplier: '', standardMonthlyHours: '', sundayStructuralHours: '', basicHourlyDivisor: '' });
+  const [editFormula, setEditFormula] = useState<FormulaInputs>(BLANK_FORMULA);
   const [saving, setSaving] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [newSite, setNewSite] = useState('');
@@ -171,6 +182,7 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
   const [newFixed, setNewFixed] = useState('');
   const [newAmount, setNewAmount] = useState('');
   const [newRates, setNewRates] = useState<RateInputs>(BLANK_RATES);
+  const [newFormula, setNewFormula] = useState<FormulaInputs>(BLANK_FORMULA);
   const [newFrom, setNewFrom] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -241,15 +253,23 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
     return visible.flatMap((site) => ROLES.map((role) => ({ site, role })));
   }, [sites, siteFilter]);
 
-  const formulaPayload = () => {
+  const formulaPayload = (form: FormulaInputs) => {
     const f: SiteFormula = {};
     const asNumber = (v: string) => (v.trim() === '' ? undefined : Number(v));
-    if (editFormula.transportMultiplier.trim() !== '') f.transportMultiplier = asNumber(editFormula.transportMultiplier);
-    if (editFormula.standardMonthlyHours.trim() !== '') f.standardMonthlyHours = asNumber(editFormula.standardMonthlyHours);
-    if (editFormula.sundayStructuralHours.trim() !== '') f.sundayStructuralHours = asNumber(editFormula.sundayStructuralHours);
-    if (editFormula.basicHourlyDivisor.trim() !== '') f.basicHourlyDivisor = asNumber(editFormula.basicHourlyDivisor);
+    if (form.transportMultiplier.trim() !== '') f.transportMultiplier = asNumber(form.transportMultiplier);
+    if (form.standardMonthlyHours.trim() !== '') f.standardMonthlyHours = asNumber(form.standardMonthlyHours);
+    if (form.sundayStructuralHours.trim() !== '') f.sundayStructuralHours = asNumber(form.sundayStructuralHours);
+    if (form.basicHourlyDivisor.trim() !== '') f.basicHourlyDivisor = asNumber(form.basicHourlyDivisor);
     return Object.keys(f).length ? f : undefined;
   };
+
+  /** Formula numbers the form will save: typed value, else the global default. */
+  const formulaNumbers = (form: FormulaInputs) => ({
+    transportMultiplier: form.transportMultiplier.trim() !== '' ? Number(form.transportMultiplier) : config.transportMultiplier,
+    standardMonthlyHours: form.standardMonthlyHours.trim() !== '' ? Number(form.standardMonthlyHours) : config.standardMonthlyHours,
+    sundayStructuralHours: form.sundayStructuralHours.trim() !== '' ? Number(form.sundayStructuralHours) : config.sundayStructuralHours,
+    basicHourlyDivisor: form.basicHourlyDivisor.trim() !== '' ? Number(form.basicHourlyDivisor) : config.basicHourlyDivisor,
+  });
 
   /** Both prices must be supplied together — payroll never falls back silently. */
   const rateInputsValid = (r: RateInputs) =>
@@ -261,16 +281,35 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
   });
 
   /** Monthly value of the typed prices — shown for reference only, never sent. */
-  const monthlyPreview = (r: RateInputs, transportMode: TransportMode, fixed: string) => {
+  const monthlyPreview = (r: RateInputs, transportMode: TransportMode, fixed: string, form: FormulaInputs) => {
     const basic = Number(r.basicHourlyRate);
     const ot = Number(r.otRate);
     if (!(basic > 0) || !(ot > 0)) return '—';
-    const monthly = basic * config.basicHourlyDivisor + ot * config.sundayStructuralHours;
+    const nums = formulaNumbers(form);
+    const monthly = basic * nums.basicHourlyDivisor + ot * nums.sundayStructuralHours;
     const transportText = transportMode === 'FIXED'
       ? `${t('gpTransportFixed')}: ${fmtMoney(Number(fixed) || 0)}`
-      : `transport ${fmtMoney(basic * config.transportMultiplier)}/normal hour`;
+      : `transport ${fmtMoney(basic * nums.transportMultiplier)}/normal hour`;
     return `${fmtMoney(monthly)} + ${transportText}`;
   };
+
+  /** Optional formula inputs shared by the add and edit forms (both rate modes). */
+  const formulaFields = (value: FormulaInputs, onChange: (next: FormulaInputs) => void) => (
+    <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+      <FormField label={t('gpTransportPercent')}>
+        <input className="v-input w-full" type="number" min="0" max="10" step="0.01" value={value.transportMultiplier} onChange={(e) => onChange({ ...value, transportMultiplier: e.target.value })} />
+      </FormField>
+      <FormField label="Standard monthly hours">
+        <input className="v-input w-full" type="number" min="1" value={value.standardMonthlyHours} onChange={(e) => onChange({ ...value, standardMonthlyHours: e.target.value })} />
+      </FormField>
+      <FormField label="Sunday structural hours">
+        <input className="v-input w-full" type="number" min="0" value={value.sundayStructuralHours} onChange={(e) => onChange({ ...value, sundayStructuralHours: e.target.value })} />
+      </FormField>
+      <FormField label="Basic hourly divisor">
+        <input className="v-input w-full" type="number" min="1" value={value.basicHourlyDivisor} onChange={(e) => onChange({ ...value, basicHourlyDivisor: e.target.value })} />
+      </FormField>
+    </div>
+  );
 
   /** Fill in the tiers that no site has yet: five rates for each active site. */
   const seedTiers = async () => {
@@ -304,8 +343,10 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
       } else {
         body.compensationAmount = Number(newAmount);
       }
+      const formula = formulaPayload(newFormula);
+      if (formula) body.formula = formula;
       await api.post('/guard-payroll/compensations', body);
-      setNewSite(''); setNewAmount(''); setNewFrom(''); setNewRates(BLANK_RATES); setNewMode('FORMULA');
+      setNewSite(''); setNewAmount(''); setNewFrom(''); setNewRates(BLANK_RATES); setNewFormula(BLANK_FORMULA); setNewMode('FORMULA');
       setNewTransportMode('CALCULATED'); setNewFixed('');
       await load();
       setNotice('Site rate saved. Review attendance and recalculate any editable payroll to apply it.');
@@ -333,11 +374,12 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
     // Prefill the row's OWN date: saving an untouched form must be a no-op, not a new version.
     setEditFrom(row ? row.effectiveFrom.slice(0, 10) : new Date().toISOString().slice(0, 10));
     setEditNotes(row?.notes || '');
+    const savedFormula = row?.formulaOverrides !== undefined ? row.formulaOverrides : row?.formula;
     setEditFormula({
-      transportMultiplier: row?.formula?.transportMultiplier != null ? String(row.formula.transportMultiplier) : '',
-      standardMonthlyHours: row?.formula?.standardMonthlyHours != null ? String(row.formula.standardMonthlyHours) : '',
-      sundayStructuralHours: row?.formula?.sundayStructuralHours != null ? String(row.formula.sundayStructuralHours) : '',
-      basicHourlyDivisor: row?.formula?.basicHourlyDivisor != null ? String(row.formula.basicHourlyDivisor) : '',
+      transportMultiplier: savedFormula?.transportMultiplier != null ? String(savedFormula.transportMultiplier) : '',
+      standardMonthlyHours: savedFormula?.standardMonthlyHours != null ? String(savedFormula.standardMonthlyHours) : '',
+      sundayStructuralHours: savedFormula?.sundayStructuralHours != null ? String(savedFormula.sundayStructuralHours) : '',
+      basicHourlyDivisor: savedFormula?.basicHourlyDivisor != null ? String(savedFormula.basicHourlyDivisor) : '',
     });
     setExpanded(null);
   };
@@ -361,15 +403,16 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
       };
       if (editTransportMode === 'FIXED') body.transportFixedAmount = Number(editFixed);
       if (editMode === 'MANUAL') {
-        // Prices are the source; the divisors would only shape the reference value.
+        // Prices are the source; the formula overrides still set the site's
+        // hour divisor (pension base) and transport factor.
         body.rateMode = 'MANUAL';
         body.rates = ratePayload(editRates);
-        body.formula = null;
+        body.formula = formulaPayload(editFormula) ?? null;
       } else {
         body.rateMode = 'FORMULA';
         body.rates = null;
         body.compensationAmount = Number(editAmount);
-        body.formula = formulaPayload() ?? null;
+        body.formula = formulaPayload(editFormula) ?? null;
       }
       if (editRowId) {
         // Correct the row the user already saved, in place — no new history version.
@@ -441,7 +484,7 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
           {newTransportMode === 'FIXED' && (
             <FormField label={t('gpTransportFixedAmount')}><input aria-label={t('gpTransportFixedAmount')} className="v-input" type="number" min="0.01" step="0.01" value={newFixed} onChange={e => setNewFixed(e.target.value)} /></FormField>
           )}
-          <FormField label="Effective start date"><input aria-label="Effective start date" className="v-input" type="date" value={newFrom} onChange={e => setNewFrom(e.target.value)} /></FormField>
+          <FormField label="Effective start date"><DateInput ariaLabel="Effective start date" value={newFrom} onChange={setNewFrom} /></FormField>
           <Button
             onClick={addCompensation}
             disabled={saving || !newSite || !newFrom || (newMode === 'FORMULA' ? !(Number(newAmount) > 0) : !rateInputsValid(newRates)) || (newTransportMode === 'FIXED' && !(Number(newFixed) > 0))}
@@ -449,10 +492,16 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
             {saving ? 'Saving…' : 'Save rate'}
           </Button>
         </div>
+        <div className="mt-3">
+          <p className="text-[11px] text-subtext mb-1">
+            Optional formula for this rate only — leave a field empty to use the global default. Basic hourly divisor is this site's normal hours per month (for example 208 or 192). It sets the monthly basic salary (hourly rate × divisor) used for the pension base.
+          </p>
+          {formulaFields(newFormula, setNewFormula)}
+        </div>
         {newMode === 'MANUAL' && (
           <div className="mt-3 rounded-lg border border-line bg-subtle p-3 text-xs text-muted space-y-1">
             <p>{t('gpRateModeHint')}</p>
-            <p>{t('gpRateMonthlyValue')}: <b className="text-ink">{monthlyPreview(newRates, newTransportMode, newFixed)}</b></p>
+            <p>{t('gpRateMonthlyValue')}: <b className="text-ink">{monthlyPreview(newRates, newTransportMode, newFixed, newFormula)}</b></p>
           </div>
         )}
       </Card>}
@@ -611,7 +660,7 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
                             </>
                           )}
                           <FormField label={t('gpEffectiveFrom')}>
-                            <input className="v-input w-full" type="date" value={editFrom} onChange={(e) => setEditFrom(e.target.value)} />
+                            <DateInput value={editFrom} onChange={setEditFrom} />
                           </FormField>
                           <FormField label={t('gpLabel')}>
                             <input className="v-input w-full" value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
@@ -630,28 +679,15 @@ export function SiteCompensationTab({ onError }: { onError: (msg: string | null)
                         {editMode === 'MANUAL' && (
                           <div className="mt-3 rounded-lg border border-line bg-subtle p-3 text-xs text-muted space-y-1">
                             <p>{t('gpRateModeHint')}</p>
-                            <p>{t('gpRateMonthlyValue')}: <b className="text-ink">{monthlyPreview(editRates, editTransportMode, editFixed)}</b></p>
+                            <p>{t('gpRateMonthlyValue')}: <b className="text-ink">{monthlyPreview(editRates, editTransportMode, editFixed, editFormula)}</b></p>
                           </div>
                         )}
-                        {editMode === 'FORMULA' && (
-                          <div className="mt-2 grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
-                            <p className="md:col-span-5 text-[11px] text-subtext -mb-1">
-                              Optional formula for this rate only — leave a field empty to use the global default.
-                            </p>
-                            <FormField label={t('gpTransportPercent')}>
-                              <input className="v-input w-full" type="number" min="0" max="10" step="0.01" value={editFormula.transportMultiplier} onChange={(e) => setEditFormula({ ...editFormula, transportMultiplier: e.target.value })} />
-                            </FormField>
-                            <FormField label="Standard monthly hours">
-                              <input className="v-input w-full" type="number" min="1" value={editFormula.standardMonthlyHours} onChange={(e) => setEditFormula({ ...editFormula, standardMonthlyHours: e.target.value })} />
-                            </FormField>
-                            <FormField label="Sunday structural hours">
-                              <input className="v-input w-full" type="number" min="0" value={editFormula.sundayStructuralHours} onChange={(e) => setEditFormula({ ...editFormula, sundayStructuralHours: e.target.value })} />
-                            </FormField>
-                            <FormField label="Basic hourly divisor">
-                              <input className="v-input w-full" type="number" min="1" value={editFormula.basicHourlyDivisor} onChange={(e) => setEditFormula({ ...editFormula, basicHourlyDivisor: e.target.value })} />
-                            </FormField>
-                          </div>
-                        )}
+                        <div className="mt-2">
+                          <p className="text-[11px] text-subtext mb-1">
+                            Optional formula for this rate only — leave a field empty to use the global default. Basic hourly divisor is this site's normal hours per month (for example 208 or 192). It sets the monthly basic salary (hourly rate × divisor) used for the pension base.
+                          </p>
+                          {formulaFields(editFormula, setEditFormula)}
+                        </div>
                         <p className="mt-2 text-[11px] text-subtext">{t('gpUpdateCompensationHint')}</p>
                       </td>
                     </tr>

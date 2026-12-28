@@ -1,4 +1,6 @@
 /** Proforma module UI types — mirror erpback/src/models/{ProformaCompany,ProformaSite,ServiceRole,Proforma}.ts */
+import { useUIStore } from '../../stores/uiStore';
+import { formatEthiopianDate } from '../../lib/ethiopianDate';
 
 export type RecordStatus = 'ACTIVE' | 'INACTIVE';
 
@@ -200,9 +202,10 @@ export const fmtMoney = (n: number | null | undefined): string =>
 export const fmtDate = (value: string | undefined | null): string => {
   if (!value) return '—';
   const d = new Date(value);
-  return Number.isNaN(d.getTime())
-    ? '—'
-    : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  if (Number.isNaN(d.getTime())) return '—';
+  const { calendar, language } = useUIStore.getState();
+  if (calendar === 'ethiopian') return formatEthiopianDate(value, language);
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
 /** Resolve the populated-or-id company/site reference on a proforma. */

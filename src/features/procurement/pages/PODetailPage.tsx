@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../../../lib/api';
+import { useCan } from '../../../stores/authStore';
 import {
   ArrowLeft,
   Printer,
@@ -18,9 +19,11 @@ import {
 } from 'lucide-react';
 import { PurchaseStatusBadge } from '../components/PurchaseStatusBadge';
 import { PurchasePrintModal } from '../components/PurchasePrintModal';
+import { DateInput, DateText } from '../../../components/ui';
 import { statusLabel, useP, usePLang } from '../i18n';
 
 export const PODetailPage: React.FC = () => {
+  const may = useCan();
   const t = useP();
   const lang = usePLang();
   const { id } = useParams<{ id: string }>();
@@ -287,7 +290,7 @@ export const PODetailPage: React.FC = () => {
               )}
             </div>
             <p className="text-xs text-slate-500 dark:text-navy-400 mt-1">
-              {t('Created on')} {new Date(po.createdAt).toLocaleDateString()} {t('by')} {po.buyerId?.fullName || [po.buyerId?.firstName, po.buyerId?.lastName].filter(Boolean).join(' ') || 'Purchaser'}
+              {t('Created on')} <DateText value={po.createdAt} /> {t('by')} {po.buyerId?.fullName || [po.buyerId?.firstName, po.buyerId?.lastName].filter(Boolean).join(' ') || 'Purchaser'}
             </p>
           </div>
         </div>
@@ -302,7 +305,7 @@ export const PODetailPage: React.FC = () => {
             {t('Print / PDF')}
           </button>
 
-          {po.status === 'DRAFT' && (
+          {po.status === 'DRAFT' && may('purchase.submit') && (
             <button
               onClick={handleSubmit}
               disabled={actionLoading}
@@ -313,7 +316,7 @@ export const PODetailPage: React.FC = () => {
             </button>
           )}
 
-          {isPendingApproval && (
+          {isPendingApproval && may('purchase.approve') && (
             <>
               <button
                 onClick={() => setApprovalModal({ open: true, action: 'approve' })}
@@ -334,7 +337,7 @@ export const PODetailPage: React.FC = () => {
             </>
           )}
 
-          {isApproved && (
+          {isApproved && may('purchase.send') && (
             <button
               onClick={handleSendVendor}
               disabled={actionLoading}
@@ -347,26 +350,26 @@ export const PODetailPage: React.FC = () => {
 
           {isReceivable && (
             <>
-              <button
+              {may('grn.manage') && <button
                 onClick={() => setIsGRNModalOpen(true)}
                 disabled={actionLoading}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-medium transition shadow-sm"
               >
                 <PackageCheck className="w-4 h-4" />
                 {t('Receive Goods (GRN)')}
-              </button>
-              <button
+              </button>}
+              {may('bill.create') && <button
                 onClick={() => setIsBillModalOpen(true)}
                 disabled={actionLoading}
                 className="inline-flex items-center gap-2 px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-medium transition shadow-sm"
               >
                 <Receipt className="w-4 h-4" />
                 {t('Create Bill')}
-              </button>
+              </button>}
             </>
           )}
 
-          {!['DRAFT', 'CANCELLED', 'CLOSED'].includes(po.status) && (
+          {!['DRAFT', 'CANCELLED', 'CLOSED'].includes(po.status) && may('purchase.revise') && (
             <button
               onClick={() => setIsRevisionModalOpen(true)}
               className="inline-flex items-center gap-2 px-3 py-2 border border-purple-300 text-purple-700 dark:border-purple-800 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/30 rounded-lg text-sm font-medium transition"
@@ -455,7 +458,7 @@ export const PODetailPage: React.FC = () => {
             <div>
               <span className="text-xs text-slate-500 dark:text-navy-400 block">{t('Expected Delivery')}</span>
               <span className="font-medium text-slate-800 dark:text-navy-200">
-                {po.expectedDeliveryDate ? new Date(po.expectedDeliveryDate).toLocaleDateString() : t('Immediate')}
+                {po.expectedDeliveryDate ? <DateText value={po.expectedDeliveryDate} /> : t('Immediate')}
               </span>
             </div>
             <div>
@@ -928,12 +931,7 @@ export const PODetailPage: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-700 dark:text-navy-300 mb-1">
                   {t('Payment Due Date')}
                 </label>
-                <input
-                  type="date"
-                  value={billDueDate}
-                  onChange={(e) => setBillDueDate(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 dark:border-navy-600 rounded-lg bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
-                />
+                <DateInput value={billDueDate || ''} onChange={setBillDueDate} />
               </div>
 
               <div>

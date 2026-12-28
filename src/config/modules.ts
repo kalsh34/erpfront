@@ -4,7 +4,6 @@ import {
   EmployeeIcon,
   CompanyIcon,
   OperationsIcon,
-  SosIcon,
   SitesIcon,
   AttendanceIcon,
   PayrollIcon,
@@ -17,9 +16,7 @@ import {
   SettingsIcon,
   ProcurementIcon,
   MarketingIcon,
-  // AssistantIcon is only used by the "Ask Vital" entries, which are commented
-  // out below. Uncomment this import when the module comes back.
-  // AssistantIcon,
+  AssistantIcon,
 } from '../components/ModuleIcons';
 import { UserRole } from '../types';
 import type React from 'react';
@@ -93,7 +90,9 @@ export const MODULE_GROUPS: ModuleGroup[] = [
     navBg: 'bg-surface border-b border-line',
     subFeatures: [
       { label: 'Employees', route: '/employees', icon: EmployeeIcon, labelKey: 'navEmployees' },
-      { label: 'Staff Attendance', route: '/staff-attendance', icon: AttendanceIcon, labelKey: 'navStaffAttendance' },
+      { label: 'Recruitment', route: '/candidates', icon: RecruitmentIcon, roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.OPERATIONS, UserRole.CEO] },
+      // Staff Attendance is removed from HR for now.
+      // { label: 'Staff Attendance', route: '/staff-attendance', icon: AttendanceIcon, labelKey: 'navStaffAttendance' },
       { label: 'Departments & Positions', route: '/departments', icon: OrganizationIcon, labelKey: 'navDepartments' },
     ],
     roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.CEO],
@@ -124,13 +123,15 @@ export const MODULE_GROUPS: ModuleGroup[] = [
     navBg: 'bg-surface border-b border-line',
     subFeatures: [
       { label: 'Guards', route: '/guards', icon: OperationsIcon, labelKey: 'navGuards' },
-      { label: 'SOS Alerts', route: '/sos', icon: SosIcon, labelKey: 'navSosAlerts' },
+      // SOS is commented out for now.
+      // { label: 'SOS Alerts', route: '/sos', icon: SosIcon, labelKey: 'navSosAlerts' },
       // Guard Patrols is not ready yet — nav entry and route are commented out
       // until the page ships. The page file and its API stay in the repo.
       // { label: 'Guard Patrols', route: '/guard-patrols', icon: AttendanceIcon, labelKey: 'navGuardPatrols', roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.CEO] },
       { label: 'Attendance', route: '/attendance', icon: AttendanceIcon, labelKey: 'navAttendance' },
       { label: 'Rotations', route: '/rotations', icon: OperationsIcon, labelKey: 'navRotations' },
-      { label: 'Fleet', route: '/fleet', icon: FleetIcon, labelKey: 'navFleet' },
+      // Fleet is an independent module — removed from the Operations menu.
+      // { label: 'Fleet', route: '/fleet', icon: FleetIcon, labelKey: 'navFleet' },
     ],
     roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.OPERATIONS, UserRole.CEO],
   },
@@ -197,6 +198,25 @@ export const MODULE_GROUPS: ModuleGroup[] = [
     roles: [UserRole.SUPER_ADMIN, UserRole.CEO],
   },
   {
+    id: 'crm',
+    label: 'Sales & CRM',
+    labelKey: 'moduleCrm',
+    color: '#2563EB',
+    bg: 'bg-blue-50/50 dark:bg-navy-900',
+    text: 'text-blue-900 dark:text-blue-200',
+    borderColor: 'border-blue-200 dark:border-navy-700',
+    navBg: 'bg-surface border-b border-line',
+    subFeatures: [
+      { label: 'Today', route: '/crm/today', icon: AssistantIcon, labelKey: 'crmToday' },
+      { label: 'Pipeline', route: '/crm/pipeline', icon: CRMIcon, labelKey: 'crmPipeline' },
+      { label: 'Clients', route: '/crm/clients', icon: CompanyIcon, labelKey: 'crmClients' },
+      { label: 'Insights', route: '/crm/insights', icon: ReportsIcon, labelKey: 'crmInsights' },
+      { label: 'Settings', route: '/crm/settings', icon: SettingsIcon, labelKey: 'navSettings' },
+    ],
+    // Access follows the crm.read permission, so any role with the module grant gets in.
+    roles: Object.values(UserRole),
+  },
+  {
     id: 'procurement',
     label: 'Purchasing',
     labelKey: 'groupProcurement',
@@ -219,21 +239,20 @@ export const MODULE_GROUPS: ModuleGroup[] = [
     ],
     roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.HEAD, UserRole.CEO],
   },
-  // Ask Vital (assistant) nav group is commented out for now.
-  // {
-  //   id: 'assistant',
-  //   label: 'Ask Vital',
-  //   labelKey: 'assistantTitle',
-  //   color: '#4F46E5',
-  //   bg: 'bg-indigo-50/50 dark:bg-navy-900',
-  //   text: 'text-indigo-900 dark:text-indigo-200',
-  //   borderColor: 'border-indigo-200 dark:border-navy-700',
-  //   navBg: 'bg-surface border-b border-line',
-  //   subFeatures: [
-  //     { label: 'Ask a question', route: '/assistant', icon: AssistantIcon, labelKey: 'assistantNav' },
-  //   ],
-  //   roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO],
-  // },
+  {
+    id: 'assistant',
+    label: 'Ask Vital',
+    labelKey: 'assistantTitle',
+    color: '#4F46E5',
+    bg: 'bg-indigo-50/50 dark:bg-navy-900',
+    text: 'text-indigo-900 dark:text-indigo-200',
+    borderColor: 'border-indigo-200 dark:border-navy-700',
+    navBg: 'bg-surface border-b border-line',
+    subFeatures: [
+      { label: 'Ask a question', route: '/assistant', icon: AssistantIcon, labelKey: 'assistantNav' },
+    ],
+    roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO],
+  },
 ];
 
 const ALL_ROLES: UserRole[] = [
@@ -242,26 +261,25 @@ const ALL_ROLES: UserRole[] = [
 ];
 
 export const MODULES: ModuleDef[] = [
-  // Ask Vital dashboard card is commented out for now.
-  // {
-  //   id: 'assistant',
-  //   label: 'Ask Vital',
-  //   subtitle: 'Ask questions about your data in plain language — answered from the live database, read-only.',
-  //   labelKey: 'assistantTitle',
-  //   subtitleKey: 'assistantSubtitle',
-  //   route: '/assistant',
-  //   icon: AssistantIcon,
-  //   color: '#4F46E5',
-  //   bg: 'bg-surface',
-  //   text: 'text-ink',
-  //   border: 'border-line',
-  //   hoverBorder: 'hover:border-primary-400',
-  //   arrowBg: 'bg-subtle group-hover:bg-primary-600',
-  //   arrowText: 'text-muted group-hover:text-white',
-  //   roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO],
-  //   active: true,
-  //   groupId: 'assistant',
-  // },
+  {
+    id: 'assistant',
+    label: 'Ask Vital',
+    subtitle: 'Ask questions about your data in plain language — answered from the live database, read-only.',
+    labelKey: 'assistantTitle',
+    subtitleKey: 'assistantSubtitle',
+    route: '/assistant',
+    icon: AssistantIcon,
+    color: '#4F46E5',
+    bg: 'bg-surface',
+    text: 'text-ink',
+    border: 'border-line',
+    hoverBorder: 'hover:border-primary-400',
+    arrowBg: 'bg-subtle group-hover:bg-primary-600',
+    arrowText: 'text-muted group-hover:text-white',
+    roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO],
+    active: true,
+    groupId: 'assistant',
+  },
   {
     id: 'organization',
     label: 'Organization',
@@ -356,26 +374,27 @@ export const MODULES: ModuleDef[] = [
     active: true,
     groupId: 'ops',
   },
-  {
-    id: 'attendance',
-    label: 'Attendance',
-    subtitle: 'Track attendance for staff and guards.',
-    labelKey: 'moduleAttendance',
-    subtitleKey: 'moduleAttendanceSub',
-    route: '/staff-attendance',
-    icon: AttendanceIcon,
-    color: '#0F172A',
-    bg: 'bg-surface',
-    text: 'text-ink',
-    border: 'border-line',
-    hoverBorder: 'hover:border-primary-400',
-    arrowBg: 'bg-subtle group-hover:bg-primary-600',
-    arrowText: 'text-muted group-hover:text-white',
-    roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.CEO],
-    active: true,
-    hidden: true,
-    groupId: 'hr',
-  },
+  // Staff attendance module card is removed from HR for now.
+  // {
+  //   id: 'attendance',
+  //   label: 'Attendance',
+  //   subtitle: 'Track attendance for staff and guards.',
+  //   labelKey: 'moduleAttendance',
+  //   subtitleKey: 'moduleAttendanceSub',
+  //   route: '/staff-attendance',
+  //   icon: AttendanceIcon,
+  //   color: '#0F172A',
+  //   bg: 'bg-surface',
+  //   text: 'text-ink',
+  //   border: 'border-line',
+  //   hoverBorder: 'hover:border-primary-400',
+  //   arrowBg: 'bg-subtle group-hover:bg-primary-600',
+  //   arrowText: 'text-muted group-hover:text-white',
+  //   roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.CEO],
+  //   active: true,
+  //   hidden: true,
+  //   groupId: 'hr',
+  // },
   {
     id: 'staff-payroll',
     label: 'Staff Payroll',
@@ -450,7 +469,7 @@ export const MODULES: ModuleDef[] = [
     arrowText: 'text-muted group-hover:text-white',
     roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO],
     active: true,
-    groupId: 'ops',
+    // Fleet is an independent module — not grouped under Operations.
   },
   {
     id: 'crm',
@@ -458,17 +477,18 @@ export const MODULES: ModuleDef[] = [
     subtitle: 'Leads, opportunities, customer relationships.',
     labelKey: 'moduleCrm',
     subtitleKey: 'moduleCrmSub',
-    route: null,
+    route: '/crm/today',
     icon: CRMIcon,
-    color: '#64748B',
+    color: '#2563EB',
     bg: 'bg-surface',
-    text: 'text-muted',
+    text: 'text-primary-600',
     border: 'border-line',
-    hoverBorder: 'hover:border-line',
-    arrowBg: 'bg-subtle',
-    arrowText: 'text-muted',
+    hoverBorder: 'hover:border-primary-300',
+    arrowBg: 'bg-subtle group-hover:bg-primary-600',
+    arrowText: 'text-muted group-hover:text-white',
     roles: ALL_ROLES,
-    active: false,
+    active: true,
+    groupId: 'crm',
   },
   {
     id: 'procurement',
@@ -548,15 +568,18 @@ export const MODULES: ModuleDef[] = [
 
 const ROUTE_OVERRIDES: { pattern: RegExp; groupId: string }[] = [
   { pattern: /^\/employees(\/.*)?$/, groupId: 'hr' },
+  { pattern: /^\/candidates(\/.*)?$/, groupId: 'hr' },
   { pattern: /^\/departments(\/.*)?$/, groupId: 'hr' },
-  { pattern: /^\/staff-attendance(\/.*)?$/, groupId: 'hr' },
+  // Staff attendance route is disabled for now.
+  // { pattern: /^\/staff-attendance(\/.*)?$/, groupId: 'hr' },
   { pattern: /^\/companies(\/.*)?$/, groupId: 'company' },
   { pattern: /^\/sites(\/.*)?$/, groupId: 'company' },
   { pattern: /^\/guards(\/.*)?$/, groupId: 'ops' },
-  { pattern: /^\/sos(\/.*)?$/, groupId: 'ops' },
+  // { pattern: /^\/sos(\/.*)?$/, groupId: 'ops' },
   { pattern: /^\/attendance(\/.*)?$/, groupId: 'ops' },
   { pattern: /^\/rotations(\/.*)?$/, groupId: 'ops' },
-  { pattern: /^\/fleet(\/.*)?$/, groupId: 'ops' },
+  // Fleet is an independent module route — no Operations navbar.
+  // { pattern: /^\/fleet(\/.*)?$/, groupId: 'ops' },
   { pattern: /^\/staff-payroll(\/.*)?$/, groupId: 'payroll' },
   { pattern: /^\/guard-payroll(\/.*)?$/, groupId: 'payroll' },
   { pattern: /^\/settings(\/.*)?$/, groupId: 'admin' },
@@ -565,6 +588,7 @@ const ROUTE_OVERRIDES: { pattern: RegExp; groupId: string }[] = [
   { pattern: /^\/sop(\/.*)?$/, groupId: 'admin' },
   { pattern: /^\/purchase(\/.*)?$/, groupId: 'procurement' },
   { pattern: /^\/marketing(\/.*)?$/, groupId: 'marketing' },
+  { pattern: /^\/crm(\/.*)?$/, groupId: 'crm' },
 ];
  
 export function getModuleGroupForRoute(pathname: string): ModuleGroup | null {

@@ -16,6 +16,7 @@ interface Props {
   drivers: FleetDriver[];
   assignments: FleetAssignment[];
   canManage: boolean;
+  canDelete: boolean;
   canApprove: boolean;
   canOverride: boolean;
   onNotice: (message: string) => void;
@@ -57,7 +58,7 @@ function logVehicle(log: FleetFuelLog): FleetVehicle | null {
 }
 
 export default function FleetFuelTab({
-  vehicles, drivers, assignments, canManage, canApprove, canOverride, onNotice, onError, onOpenAnomalies,
+  vehicles, drivers, assignments, canManage, canDelete, canApprove, canOverride, onNotice, onError, onOpenAnomalies,
 }: Props) {
   const t = useT();
   const [logs, setLogs] = useState<FleetFuelLog[]>([]);
@@ -539,7 +540,7 @@ export default function FleetFuelTab({
                             </Button>
                           </>
                         )}
-                        {canManage && log.status !== 'APPROVED' && (
+                        {canDelete && log.status !== 'APPROVED' && (
                           <Button variant="outline" size="sm" onClick={() => remove(log)} disabled={busy} title={t('delete')}>
                             <Trash2 size={12} />
                           </Button>

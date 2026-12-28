@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Percent, Save, MapPin } from 'lucide-react';
 import api from '../../lib/api';
-import { Badge, Button, Card, FormField, LoadingSpinner, Select } from '../../components/ui';
+import { Badge, Button, Card, DateInput, DateText, FormField, LoadingSpinner, Select } from '../../components/ui';
 import { can, useAuthStore } from '../../stores/authStore';
 import { useT } from '../../i18n';
 import { fmtMoney } from './guardPayroll.types';
@@ -69,6 +69,8 @@ export function ConfigTab({ onError }: { onError: (msg: string | null) => void }
   const t = useT();
   const { user } = useAuthStore();
   const canEdit = can(user?.permissions, 'guard-payroll.rates');
+  const canSiteRates = can(user?.permissions, 'guard-payroll.site-rates');
+  const canTax = can(user?.permissions, 'payroll.tax');
 
   const [config, setConfig] = useState<ConfigShape | null>(null);
   const [taxTables, setTaxTables] = useState<TaxTable[]>([]);
@@ -343,14 +345,14 @@ export function ConfigTab({ onError }: { onError: (msg: string | null) => void }
                         : (row.compensationAmount / (row.formula?.standardMonthlyHours || config?.standardMonthlyHours || 240)).toFixed(2))
                       : '—'}
                   </td>
-                  <td className="px-3 py-2 text-muted">{row ? new Date(row.effectiveFrom).toLocaleDateString() : '—'}</td>
+                  <td className="px-3 py-2 text-muted">{row ? <DateText value={row.effectiveFrom} /> : '—'}</td>
                 </tr>
               ))}
               {rateRows.length === 0 && <tr><td colSpan={5} className="px-3 py-4 text-center text-muted">—</td></tr>}
             </tbody>
           </table>
         </div>
-        {canEdit && (
+        {canSiteRates && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end border-t border-line pt-3">
             <Select label={t('gpRole')} value={newRate.role} onChange={(e) => setNewRate({ ...newRate, role: e.target.value as SiteRateRole, siteId: '' })}>
               {SITE_RATE_ROLES.map((r) => <option key={r} value={r}>{roleLabelOf(r, t)}</option>)}
@@ -365,7 +367,7 @@ export function ConfigTab({ onError }: { onError: (msg: string | null) => void }
               <input className="v-input w-full" type="number" min="0.01" step="0.01" value={newRate.amount} onChange={(e) => setNewRate({ ...newRate, amount: e.target.value })} />
             </FormField>
             <FormField label={t('gpEffectiveFrom')}>
-              <input className="v-input w-full" type="date" value={newRate.from} onChange={(e) => setNewRate({ ...newRate, from: e.target.value })} />
+              <DateInput value={newRate.from} onChange={(v) => setNewRate({ ...newRate, from: v })} />
             </FormField>
             <Button onClick={saveNewRate} disabled={savingRate || !newRate.siteId || !(Number(newRate.amount) > 0) || !newRate.from}>{savingRate ? t('saving') : t('save')}</Button>
           </div>
@@ -382,7 +384,7 @@ export function ConfigTab({ onError }: { onError: (msg: string | null) => void }
                 <div>
                   <p className="font-medium text-ink">{tb.name}</p>
                   <p className="text-xs text-subtext">
-                    {new Date(tb.effectiveFrom).toLocaleDateString()} · {tb.brackets.length} brackets
+                    <DateText value={tb.effectiveFrom} /> · {tb.brackets.length} brackets
                   </p>
                 </div>
                 <Badge variant="info">{tb.brackets[0]?.rate ?? 0}%…{tb.brackets[tb.brackets.length - 1]?.rate ?? 0}%</Badge>
@@ -390,11 +392,11 @@ export function ConfigTab({ onError }: { onError: (msg: string | null) => void }
             ))}
             {taxTables.length === 0 && <p className="text-xs text-muted">—</p>}
           </div>
-          {canEdit && (
+          {canTax && (
             <div className="space-y-2 border-t border-line pt-3">
               <div className="grid grid-cols-2 gap-2">
                 <input className="v-input" placeholder={t('gpLabel')} value={taxForm.name} onChange={(e) => setTaxForm({ ...taxForm, name: e.target.value })} />
-                <input className="v-input" type="date" value={taxForm.effectiveFrom} onChange={(e) => setTaxForm({ ...taxForm, effectiveFrom: e.target.value })} />
+                <DateInput value={taxForm.effectiveFrom} onChange={(v) => setTaxForm({ ...taxForm, effectiveFrom: v })} />
               </div>
               <textarea
                 className="v-input font-mono text-xs"
@@ -419,18 +421,18 @@ export function ConfigTab({ onError }: { onError: (msg: string | null) => void }
               <div key={pr._id} className="flex items-center justify-between rounded-lg border border-line px-3 py-2 text-sm">
                 <div>
                   <p className="font-medium text-ink">{pr.name}</p>
-                  <p className="text-xs text-subtext">{new Date(pr.effectiveFrom).toLocaleDateString()}</p>
+                  <p className="text-xs text-subtext"><DateText value={pr.effectiveFrom} /></p>
                 </div>
                 <Badge variant="success">{pr.employeePercent}% / {pr.employerPercent}%</Badge>
               </div>
             ))}
             {pensionRules.length === 0 && <p className="text-xs text-muted">—</p>}
           </div>
-          {canEdit && (
+          {canTax && (
             <div className="space-y-2 border-t border-line pt-3">
               <div className="grid grid-cols-2 gap-2">
                 <input className="v-input" placeholder={t('gpLabel')} value={pensionForm.name} onChange={(e) => setPensionForm({ ...pensionForm, name: e.target.value })} />
-                <input className="v-input" type="date" value={pensionForm.effectiveFrom} onChange={(e) => setPensionForm({ ...pensionForm, effectiveFrom: e.target.value })} />
+                <DateInput value={pensionForm.effectiveFrom} onChange={(v) => setPensionForm({ ...pensionForm, effectiveFrom: v })} />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <input className="v-input" type="number" placeholder="EE %" value={pensionForm.employeePercent} onChange={(e) => setPensionForm({ ...pensionForm, employeePercent: e.target.value })} />

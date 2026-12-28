@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import api from '../../lib/api';
-import { Button, FormField, Modal, Select } from '../../components/ui';
+import { Button, DateInput, FormField, Modal, Select } from '../../components/ui';
 import { useT } from '../../i18n';
 
 const errMsg = (e: any) => e?.response?.data?.message || e?.message || 'Request failed';
@@ -118,7 +118,7 @@ export function AddDeductionModal({
               <input className="v-input w-full" type="number" min="0" step="0.01" value={installment} onChange={(e) => setInstallment(e.target.value)} placeholder="0 = full" />
             </FormField>
             <FormField label={t('gpStartDate')}>
-              <input className="v-input w-full" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+              <DateInput value={startDate} onChange={setStartDate} />
             </FormField>
           </div>
         )}

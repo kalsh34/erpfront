@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import api from '../../lib/api';
-import { Tabs, LoadingSpinner } from '../../components/ui';
+import { Tabs, LoadingSpinner, DateText, calendarDateText } from '../../components/ui';
+import { useLang } from '../../i18n';
+import { useUIStore } from '../../stores/uiStore';
 
 interface EmployeeData {
   _id: string;
@@ -38,7 +40,8 @@ interface GuardProfileData {
 interface SiteAssignmentData {
   _id: string;
   siteId: { siteName: string; siteCode: string; location: string };
-  hourlyRate: number;
+  /** Hidden by the API unless the user may see payroll rates. */
+  hourlyRate?: number;
   standardMonthlyHours: number;
   isCurrent: boolean;
   effectiveFrom: string;
@@ -66,6 +69,8 @@ const DOCUMENT_CHECKLIST = [
 
 export default function MyProfilePage() {
   const navigate = useNavigate();
+  const lang = useLang();
+  const calendar = useUIStore((s) => s.calendar);
   const { logout } = useAuthStore();
   const [employee, setEmployee] = useState<EmployeeData | null>(null);
   const [profile, setProfile] = useState<GuardProfileData | null>(null);
@@ -255,7 +260,7 @@ export default function MyProfilePage() {
                     <div className="grid grid-cols-2 gap-4">
                       <InfoField label="Full Name" value={fullName} />
                       <InfoField label="Employee Code" value={employee.employeeCode} />
-                      <InfoField label="Date of Birth" value={employee.dateOfBirth ? new Date(employee.dateOfBirth).toLocaleDateString() : '—'} />
+                      <InfoField label="Date of Birth" value={employee.dateOfBirth ? calendarDateText(employee.dateOfBirth, calendar, lang) : '—'} />
                       <InfoField label="Gender" value={employee.gender || '—'} />
                       <InfoField label="Phone" value={employee.phone || '—'} />
                       <InfoField label="Email" value={employee.email || '—'} />
@@ -275,7 +280,7 @@ export default function MyProfilePage() {
                       <InfoField label="Reporting Manager" value="—" />
                       <InfoField label="Pay Grade" value={profile?.rate ? `${profile.rate.toFixed(2)} ETB/hr` : '—'} />
                       <InfoField label="Default Shift Pattern" value="Standard" />
-                      <InfoField label="Hire Date" value={new Date(employee.hireDate).toLocaleDateString()} />
+                      <InfoField label="Hire Date" value={calendarDateText(employee.hireDate, calendar, lang)} />
                       <InfoField label="Employment Type" value={profile?.employmentType || '—'} />
                       <InfoField label="Department" value={employee.department || '—'} />
                       <InfoField label="Position" value={employee.position || profile?.position || '—'} />
@@ -350,13 +355,13 @@ export default function MyProfilePage() {
                                   )}
                                 </div>
                                 <div className="mt-2 flex gap-4 text-xs text-gray-500">
-                                  <span>From: {new Date(assignment.effectiveFrom).toLocaleDateString()}</span>
+                                  <span>From: <DateText value={assignment.effectiveFrom} /></span>
                                   {assignment.effectiveTo && (
-                                    <span>To: {new Date(assignment.effectiveTo).toLocaleDateString()}</span>
+                                    <span>To: <DateText value={assignment.effectiveTo} /></span>
                                   )}
                                 </div>
                                 <div className="mt-2 flex gap-4 text-xs">
-                                  <span className="text-gray-600">Rate: <strong>{assignment.hourlyRate.toFixed(2)} ETB/hr</strong></span>
+                                  {assignment.hourlyRate != null && <span className="text-gray-600">Rate: <strong>{assignment.hourlyRate.toFixed(2)} ETB/hr</strong></span>}
                                   <span className="text-gray-600">Hours: <strong>{assignment.standardMonthlyHours}h/mo</strong></span>
                                 </div>
                               </div>

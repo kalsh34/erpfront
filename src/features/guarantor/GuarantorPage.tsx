@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api, { getApiBaseUrl } from '../../lib/api';
+import { useCan } from '../../stores/authStore';
 import { useT } from '../../i18n';
 import type { DictKey } from '../../i18n';
 
@@ -79,6 +80,7 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export default function GuarantorPage() {
+  const may = useCan();
   const { id: employeeId } = useParams<{ id: string }>();
   const t = useT();
   const [employee, setEmployee] = useState<Employee | null>(null);
@@ -98,6 +100,8 @@ export default function GuarantorPage() {
   const [rejectReason, setRejectReason] = useState('');
   /** Guarantor currently being edited (reuse the same form). */
   const [editingGuarantor, setEditingGuarantor] = useState<GuarantorRecord | null>(null);
+  const [duplicateMatches, setDuplicateMatches] = useState<{ employee: any; reasons: string[] }[]>([]);
+  const [duplicateConfirmed, setDuplicateConfirmed] = useState(false);
 
   /** Uploaded docs are stored as relative /uploads/... paths — they are only
    * reachable through the API origin, never the Vite dev server. */
@@ -118,6 +122,28 @@ export default function GuarantorPage() {
   }, [employeeId]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+
+  useEffect(() => {
+    setDuplicateMatches([]);
+    setDuplicateConfirmed(false);
+  }, [form.fullName, form.phone, showForm]);
+
+  const reasonLabel = (reason: string): string => {
+    const keys: Record<string, any> = {
+      guarantorPhone: 'duplicateReasonGuarantorPhone',
+      guarantorName: 'duplicateReasonGuarantorName',
+    };
+    return keys[reason] ? t(keys[reason]) : reason;
+  };
+
+  const checkDuplicates = async (excludeId?: string) => {
+    const res = await api.post('/employees/duplicates/check-guarantor', {
+      fullName: form.fullName,
+      phone: form.phone,
+      excludeGuarantorId: excludeId,
+    });
+    return res.data?.data?.duplicates || [];
+  };
 
   const resetForm = () => {
     setForm({ fullName: '', phone: '', address: '', relationship: '', occupation: '', idNumber: '',
@@ -161,6 +187,21 @@ export default function GuarantorPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
+    if (!duplicateConfirmed) {
+      setSaving(true);
+      try {
+        const matches = await checkDuplicates(editingGuarantor?._id);
+        if (matches.length > 0) {
+          setDuplicateMatches(matches);
+          setSaving(false);
+          return;
+        }
+      } catch {
+        // The server checks again on save.
+      }
+      setSaving(false);
+    }
     setSaving(true);
     try {
       if (editingGuarantor) { await submitEdit(); return; }
@@ -190,6 +231,7 @@ export default function GuarantorPage() {
         notes: form.notes,
         documents: uploadedDocs,
       };
+      if (duplicateConfirmed) payload.forceDuplicate = true;
 
       if (type === 'VEHICLE_COLLATERAL') {
         payload.vehicleType = form.vehicleType;
@@ -242,6 +284,7 @@ export default function GuarantorPage() {
         notes: form.notes,
         documents: uploadedDocs,
       };
+      if (duplicateConfirmed) payload.forceDuplicate = true;
       if (type === 'VEHICLE_COLLATERAL') {
         payload.vehicleType = form.vehicleType;
         payload.vehiclePlateNumber = form.vehiclePlateNumber;
@@ -373,11 +416,11 @@ export default function GuarantorPage() {
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
             {t('backToEmployees')}
           </Link>
-          <Link to={`/contracts/${employeeId}`}
+          {may('contract.create') && <Link to={`/contracts/${employeeId}`}
             className="h-10 px-5 flex items-center gap-2 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 transition-colors shadow-sm">
             {t('nextCreateContract')}
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-          </Link>
+          </Link>}
         </div>
       </div>
 
@@ -395,7 +438,7 @@ export default function GuarantorPage() {
       )}
 
       {/* Add Guarantor Button */}
-      {!showForm && (
+      {!showForm && may('guarantor.manage') && (
         <button onClick={() => setShowForm(true)}
           className="w-full h-12 flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line-strong text-sm font-medium text-muted hover:border-primary-400 hover:text-primary-600 hover:bg-primary-500/5 transition-all">
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" /></svg>
@@ -411,6 +454,29 @@ export default function GuarantorPage() {
             <button type="button" onClick={() => { setShowForm(false); resetForm(); }}
               className="text-sm text-muted hover:text-ink">{t('cancel')}</button>
           </div>
+
+          {duplicateMatches.length > 0 && (
+            <div className="bg-warning-subtle border border-warning-line text-warning-text px-4 py-3 rounded-xl text-sm space-y-2">
+              <p className="font-semibold">{t('duplicateWarningTitle')}</p>
+              <p className="text-xs">{t('duplicateWarningHint')}</p>
+              <ul className="text-xs space-y-1 max-h-32 overflow-y-auto">
+                {duplicateMatches.slice(0, 8).map((m) => (
+                  <li key={m.employee._id}>
+                    <strong>{m.employee.fullName}</strong> ({m.employee.employeeCode}) — {m.reasons.map(reasonLabel).join(', ')}
+                  </li>
+                ))}
+              </ul>
+              <label className="flex items-start gap-2 text-xs font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={duplicateConfirmed}
+                  onChange={(e) => setDuplicateConfirmed(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>{t('duplicateConfirmLabel')}</span>
+              </label>
+            </div>
+          )}
 
           {/* Type Selector */}
           <div>
@@ -671,14 +737,14 @@ export default function GuarantorPage() {
 
               {/* Actions */}
               <div className="flex items-center gap-3 pt-2 border-t border-line">
-                {g.verificationStatus === 'PENDING' && (
+                {g.verificationStatus === 'PENDING' && may('guarantor.verify') && (
                   <button onClick={() => handleVerify(g._id)}
                     className="h-8 px-4 flex items-center gap-1.5 rounded-lg bg-success-text text-white text-xs font-medium hover:opacity-90 transition-opacity">
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
                     {t('verify')}
                   </button>
                 )}
-                {g.verificationStatus === 'PENDING' && (rejectingId === g._id ? (
+                {g.verificationStatus === 'PENDING' && may('guarantor.reject') && (rejectingId === g._id ? (
                     <div className="flex items-center gap-2">
                       <input type="text" value={rejectReason} onChange={e => setRejectReason(e.target.value)}
                         placeholder={t('rejectionReason')} className="h-8 px-3 rounded-lg border border-danger-line bg-surface text-xs text-ink placeholder-muted focus:outline-none focus:ring-1 focus:ring-danger-text/20 w-48" />
@@ -692,15 +758,15 @@ export default function GuarantorPage() {
                       {t('reject')}
                     </button>
                   ))}
-                <button onClick={() => openEdit(g)}
+                {may('guarantor.manage') && <button onClick={() => openEdit(g)}
                   className="h-8 px-4 flex items-center gap-1.5 rounded-lg border border-line text-ink text-xs font-medium hover:bg-subtle transition-colors">
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H4a2 2 0 00-2 2v9a2 2 0 002 2h9m7-11l-4 4m0 0l4 4m-4-4H7" /></svg>
                   {t('edit')}
-                </button>
-                <button onClick={() => handleDelete(g._id)}
+                </button>}
+                {may('guarantor.delete') && <button onClick={() => handleDelete(g._id)}
                   className="h-8 px-3 rounded-lg text-muted hover:text-danger-text text-xs ml-auto">
                   {t('delete')}
-                </button>
+                </button>}
               </div>
             </div>
           ))}

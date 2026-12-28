@@ -1,10 +1,11 @@
 import { AlertTriangle, Plus, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import api from '../../lib/api';
-import { Badge, Button, Card, FormField, LoadingSpinner, Select } from '../../components/ui';
+import { Badge, Button, Card, FormField, LoadingSpinner, PeriodRangeHint, Select } from '../../components/ui';
 import { useT } from '../../i18n';
 import { fmtMoney, StaffBonusEntry, StaffOvertimeEntry, staffName, STAFF_OT_TYPES, staffOtLabel } from './staffPayroll.types';
 import { fullName } from '../../lib/personName';
+import { useCan } from '../../stores/authStore';
 
 interface EmployeeOption { _id: string; employeeCode: string; firstName: string; lastName: string }
 
@@ -17,6 +18,9 @@ const now = new Date();
  */
 export function EntriesTab() {
   const t = useT();
+  const may = useCan();
+  const canOvertime = may('office-payroll.enter-ot');
+  const canBonus = may('office-payroll.bonus');
   const [periodKey, setPeriodKey] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [overtime, setOvertime] = useState<StaffOvertimeEntry[]>([]);
@@ -115,14 +119,19 @@ export function EntriesTab() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-3">
-        <label className="text-xs font-medium text-subtext">Period</label>
-        <input
-          type="month"
-          value={periodKey}
-          onChange={(e) => setPeriodKey(e.target.value)}
-          className="v-input w-44"
-        />
+      <div className="flex flex-wrap items-end gap-3">
+        <div>
+          <label className="text-xs font-medium text-subtext block mb-1">Period</label>
+          <input
+            type="month"
+            value={periodKey}
+            onChange={(e) => setPeriodKey(e.target.value)}
+            className="v-input w-44"
+          />
+        </div>
+        {/^(\d{4})-(\d{2})$/.test(periodKey) && (
+          <PeriodRangeHint year={Number(periodKey.slice(0, 4))} month={Number(periodKey.slice(5, 7))} />
+        )}
       </div>
 
       {error && (
@@ -142,6 +151,7 @@ export function EntriesTab() {
             <p className="text-xs text-muted mt-0.5">{t('spOvertimeHint')}</p>
           </div>
           <div className="p-5 space-y-3">
+            {canOvertime && <>
             {employeeSelect(otEmployee, setOtEmployee, t('spEmployee'))}
             <FormField label="Overtime type">
               <Select value={otType} onChange={(e) => setOtType(e.target.value)}>
@@ -164,6 +174,7 @@ export function EntriesTab() {
             <div className="flex justify-end">
               <Button size="sm" onClick={saveOvertime} disabled={!otEmployee || (!otHours.trim() && !otAmount.trim())}><Plus size={14} className="mr-1" />{t('save')}</Button>
             </div>
+            </>}
 
             {loading ? <LoadingSpinner /> : overtime.length === 0 ? (
               <p className="text-xs text-muted py-4 text-center">{t('noData')}</p>
@@ -180,7 +191,7 @@ export function EntriesTab() {
                       <td className="py-2 text-right text-muted">{o.hours ?? '—'}</td>
                       <td className="py-2 text-right text-ink">{o.status === 'ACTIVE' ? fmtMoney(o.amount) : <s className="text-muted">{fmtMoney(o.amount)}</s>}</td>
                       <td className="py-2 text-right">
-                        {o.status === 'ACTIVE' && (
+                        {canOvertime && o.status === 'ACTIVE' && (
                           <button onClick={() => cancel('overtime', o._id)} className="text-danger-text hover:underline inline-flex items-center gap-1">
                             <XCircle size={12} />{t('cancel')}
                           </button>
@@ -201,6 +212,7 @@ export function EntriesTab() {
             <p className="text-xs text-muted mt-0.5">{t('spBonusHint')}</p>
           </div>
           <div className="p-5 space-y-3">
+            {canBonus && <>
             {employeeSelect(boEmployee, setBoEmployee, t('spEmployee'))}
             <FormField label={`${t('spAmount')} (ETB) *`}>
               <input type="number" min="0" step="0.01" value={boAmount} onChange={(e) => setBoAmount(e.target.value)} className="v-input" placeholder="0.00" />
@@ -211,6 +223,7 @@ export function EntriesTab() {
             <div className="flex justify-end">
               <Button size="sm" onClick={saveBonus} disabled={!boEmployee || !boAmount || !boLabel}><Plus size={14} className="mr-1" />{t('save')}</Button>
             </div>
+            </>}
 
             {loading ? <LoadingSpinner /> : bonuses.length === 0 ? (
               <p className="text-xs text-muted py-4 text-center">{t('noData')}</p>
@@ -228,7 +241,7 @@ export function EntriesTab() {
                         {b.status === 'ACTIVE' ? <Badge variant="success">{fmtMoney(b.amount)}</Badge> : <s className="text-muted">{fmtMoney(b.amount)}</s>}
                       </td>
                       <td className="py-2 text-right">
-                        {b.status === 'ACTIVE' && (
+                        {canBonus && b.status === 'ACTIVE' && (
                           <button onClick={() => cancel('bonuses', b._id)} className="text-danger-text hover:underline inline-flex items-center gap-1">
                             <XCircle size={12} />{t('cancel')}
                           </button>

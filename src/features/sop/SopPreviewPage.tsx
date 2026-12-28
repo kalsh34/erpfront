@@ -4,7 +4,7 @@ import { ArrowLeft, Download, Printer } from 'lucide-react';
 import { Button } from '../../components/ui';
 import { useAuthStore } from '../../stores/authStore';
 import { useT } from '../../i18n';
-import { buildSop, downloadSop, getSopDoc, printSop, sopBlocks, SopDocument, sopModuleLabel } from '../../sop';
+import { buildSop, downloadSop, getSopDoc, mayReadSop, printSop, sopBlocks, SopDocument, sopModuleLabel } from '../../sop';
 
 /**
  * SOP PREVIEW — the controlled document exactly as it will print, with a
@@ -19,7 +19,7 @@ export default function SopPreviewPage() {
   const built = useMemo(() => (doc ? buildSop(doc) : null), [doc]);
 
   if (!doc || !built) return <Navigate to="/sop" replace />;
-  if (!user || !doc.roles.includes(user.role)) return <Navigate to="/sop" replace />;
+  if (!mayReadSop(user, doc)) return <Navigate to="/sop" replace />;
 
   const blocks = sopBlocks(built);
 

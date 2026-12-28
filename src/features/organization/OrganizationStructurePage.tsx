@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../../lib/api';
 import { InfoTooltip } from '../../components/ui';
-import { useAuthStore } from '../../stores/authStore';
-import { UserRole } from '../../types';
+import { useCan } from '../../stores/authStore';
 import { useT } from '../../i18n';
 
 interface Department {
@@ -41,12 +40,6 @@ const formatETB = (amount: number) =>
  * Creation lives with HR (it used to sit under Administration > Settings >
  * Organization), so this page is reachable from the HR and People module.
  */
-const CAN_MANAGE_ORGANIZATION: UserRole[] = [
-  UserRole.HR_ADMIN,
-  UserRole.SUPER_ADMIN,
-  UserRole.SYSTEM_ADMIN,
-];
-
 const UNASSIGNED_KEY = '__unassigned__';
 
 function positionDepartmentId(position: Position): string {
@@ -56,9 +49,10 @@ function positionDepartmentId(position: Position): string {
 }
 
 export default function OrganizationStructurePage() {
-  const { user } = useAuthStore();
+  const may = useCan();
   const t = useT();
-  const canManage = !!user && CAN_MANAGE_ORGANIZATION.includes(user.role as UserRole);
+  const canManage = may('organization.manage');
+  const canDelete = may('organization.delete');
 
   const [departments, setDepartments] = useState<Department[]>([]);
   const [positions, setPositions] = useState<Position[]>([]);
@@ -234,7 +228,7 @@ export default function OrganizationStructurePage() {
         </div>
       </div>
 
-      {!canManage && (
+      {!canManage && !canDelete && (
         <div className="bg-warning-subtle border border-warning-line text-warning-text text-sm rounded-xl px-4 py-3">
           {t('readOnlyNotice')}
         </div>
@@ -296,7 +290,7 @@ export default function OrganizationStructurePage() {
                       {childCount}
                     </span>
                   </button>
-                  {canManage && (
+                  {canDelete && (
                     <button
                       type="button"
                       onClick={() => deleteDepartment(department)}
@@ -377,7 +371,7 @@ export default function OrganizationStructurePage() {
                     className="flex items-center justify-between px-3 py-2 rounded-lg bg-subtle group"
                   >
                     <span className="text-sm text-ink">{position.name}</span>
-                    {canManage && (
+                    {canDelete && (
                       <button
                         type="button"
                         onClick={() => deletePosition(position)}
@@ -486,7 +480,7 @@ export default function OrganizationStructurePage() {
                     <p className="text-xs text-subtext truncate">{grade.description}</p>
                   )}
                 </div>
-                {canManage && (
+                {canDelete && (
                   <button
                     type="button"
                     onClick={() => deletePayGrade(grade)}

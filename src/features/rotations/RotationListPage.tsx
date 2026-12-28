@@ -1,17 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Button, LoadingSpinner, EmptyState, Badge, InfoTooltip } from '../../components/ui';
-import { useAuthStore } from '../../stores/authStore';
-import { UserRole, PERMISSIONS, ROLE_PERMISSIONS } from '../../types';
-import { formatDate, useLang, useT, type DictKey } from '../../i18n';
+import { Button, LoadingSpinner, EmptyState, Badge, InfoTooltip, calendarDateText } from '../../components/ui';
+import { useCan } from '../../stores/authStore';
+import { useUIStore } from '../../stores/uiStore';
+import { useLang, useT, type DictKey } from '../../i18n';
 import { rotationsApi } from './api';
 import { STATUS_STYLES, type Rotation, type RotationStatus } from './types';
-
-function canManage(role?: UserRole): boolean {
-  if (!role) return false;
-  const perms = ROLE_PERMISSIONS[role] || [];
-  return perms.includes(PERMISSIONS.ROTATION_MANAGE as any);
-}
 
 const STATUS_FILTERS: { value: string; labelKey: DictKey }[] = [
   { value: '', labelKey: 'rotAllStatuses' },
@@ -44,8 +38,9 @@ export default function RotationListPage() {
   const navigate = useNavigate();
   const t = useT();
   const lang = useLang();
-  const { user } = useAuthStore();
-  const manage = canManage(user?.role);
+  const calendar = useUIStore((s) => s.calendar);
+  const may = useCan();
+  const manage = may('rotation.manage');
 
   const [rotations, setRotations] = useState<Rotation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -148,7 +143,7 @@ export default function RotationListPage() {
                     </div>
                     <p className="text-xs text-muted mt-1.5">
                       {site?.siteName || t('rotUnknownSite')} · {t('rotGuardsCount', { count: poolCount })} · {defs} ·{' '}
-                      {t('rotStarts', { date: formatDate(lang, r.startDate) })}
+                      {t('rotStarts', { date: calendarDateText(r.startDate, calendar, lang) })}
                     </p>
                   </div>
                   <svg className="w-5 h-5 text-subtext shrink-0 mt-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">

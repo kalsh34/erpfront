@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import api from '../../lib/api';
-import { Badge, Button, Card, FormField, LoadingSpinner } from '../../components/ui';
+import { Badge, Button, Card, DateInput, DateText, FormField, LoadingSpinner } from '../../components/ui';
 import { useT } from '../../i18n';
+import { useCan } from '../../stores/authStore';
 import { fmtMoney, STAFF_OT_TYPES } from './staffPayroll.types';
 
 interface TaxTable {
@@ -31,6 +32,9 @@ interface PensionRule {
  */
 export function StaffConfigTab() {
   const t = useT();
+  const may = useCan();
+  const canTax = may('payroll.tax');
+  const canRates = may('office-payroll.rates');
   const [tables, setTables] = useState<TaxTable[]>([]);
   const [rules, setRules] = useState<PensionRule[]>([]);
   const [loading, setLoading] = useState(true);
@@ -144,7 +148,7 @@ export function StaffConfigTab() {
               <div key={tb._id} className="p-3 rounded-lg border border-line">
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-medium text-ink">{tb.name}</p>
-                  <Badge variant="info">{tb.effectiveFrom.slice(0, 10)}</Badge>
+                  <Badge variant="info"><DateText value={tb.effectiveFrom} /></Badge>
                 </div>
                 <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-1">
                   {tb.brackets.map((b, i) => (
@@ -155,7 +159,7 @@ export function StaffConfigTab() {
                 </div>
               </div>
             ))}
-            <div className="pt-2 border-t border-line space-y-2">
+            {canTax && <div className="pt-2 border-t border-line space-y-2">
               <FormField label={t('spTableName')}>
                 <input className="v-input" value={tableName} onChange={(e) => setTableName(e.target.value)} />
               </FormField>
@@ -163,14 +167,14 @@ export function StaffConfigTab() {
                 <textarea className="v-input font-mono text-xs" rows={6} value={bracketsText} onChange={(e) => setBracketsText(e.target.value)} />
               </FormField>
               <FormField label={t('spEffectiveFrom')}>
-                <input className="v-input" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
+                <DateInput value={effectiveFrom} onChange={setEffectiveFrom} />
               </FormField>
               <div className="flex justify-end">
                 <Button size="sm" onClick={createTable} disabled={!tableName || parseBrackets().length === 0}>
                   <Plus size={14} className="mr-1" />{t('spAddTable')}
                 </Button>
               </div>
-            </div>
+            </div>}
           </div>
         </Card>
 
@@ -185,14 +189,14 @@ export function StaffConfigTab() {
               <div key={r._id} className="p-3 rounded-lg border border-line flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-ink">{r.name}</p>
-                  <p className="text-[11px] text-muted mt-0.5">{r.effectiveFrom.slice(0, 10)}</p>
+                  <p className="text-[11px] text-muted mt-0.5"><DateText value={r.effectiveFrom} /></p>
                 </div>
                 <div className="text-sm tabular-nums">
                   <Badge variant="success">{r.employeePercent}% / {r.employerPercent}%</Badge>
                 </div>
               </div>
             ))}
-            <div className="pt-2 border-t border-line space-y-2">
+            {canTax && <div className="pt-2 border-t border-line space-y-2">
               <FormField label={t('spRuleName')}>
                 <input className="v-input" value={ruleName} onChange={(e) => setRuleName(e.target.value)} />
               </FormField>
@@ -209,7 +213,7 @@ export function StaffConfigTab() {
                   <Plus size={14} className="mr-1" />{t('spAddRule')}
                 </Button>
               </div>
-            </div>
+            </div>}
           </div>
         </Card>
       </div>
@@ -231,6 +235,7 @@ export function StaffConfigTab() {
                     className="v-input"
                     type="number"
                     min="1"
+                    disabled={!canRates}
                     value={otConfig.standardMonthlyHours}
                     onChange={(e) => setOtConfig({ ...otConfig, standardMonthlyHours: Number(e.target.value) })}
                   />
@@ -245,6 +250,7 @@ export function StaffConfigTab() {
                       min="0"
                       max="10"
                       step="0.05"
+                      disabled={!canRates}
                       value={otConfig.overtimeMultipliers[o.value] ?? o.multiplier}
                       onChange={(e) => setOtConfig({
                         ...otConfig,
@@ -254,9 +260,9 @@ export function StaffConfigTab() {
                   </FormField>
                 ))}
               </div>
-              <div className="flex justify-end">
+              {canRates && <div className="flex justify-end">
                 <Button size="sm" onClick={saveOtConfig} disabled={savingOt}>{savingOt ? t('saving') : t('save')}</Button>
-              </div>
+              </div>}
             </>
           ) : (
             <p className="text-xs text-muted">Overtime settings could not be loaded.</p>

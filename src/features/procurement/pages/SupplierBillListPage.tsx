@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../../lib/api';
+import { useCan } from '../../../stores/authStore';
 import {
   Receipt,
   Search,
@@ -12,9 +13,13 @@ import {
 import { PurchaseStatusBadge } from '../components/PurchaseStatusBadge';
 import { PurchasePrintModal } from '../components/PurchasePrintModal';
 import { useP } from '../i18n';
+import { DateText, calendarDateText, useCalendar } from '../../../components/ui';
+import { useUIStore } from '../../../stores/uiStore';
 
 export const SupplierBillListPage: React.FC = () => {
+  const may = useCan();
   const t = useP();
+  useCalendar();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [bills, setBills] = useState<any[]>([]);
@@ -128,13 +133,13 @@ export const SupplierBillListPage: React.FC = () => {
           </p>
         </div>
 
-        <button
+        {may('bill.create') && <button
           onClick={() => navigate('/purchase/orders')}
           className="inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-medium transition shadow-sm"
         >
           <Receipt className="w-4 h-4" />
           {t('Create Bill from Purchase Order')}
-        </button>
+        </button>}
       </div>
 
       {/* Filter and Search Bar */}
@@ -239,7 +244,7 @@ export const SupplierBillListPage: React.FC = () => {
                         {bill.vendorInvoiceNumber || bill.invoiceNumber || '—'}
                       </td>
                       <td className="px-6 py-4 text-xs text-slate-500">
-                                                  {bill.dueDate ? new Date(bill.dueDate).toLocaleDateString() : t('Immediate')}
+                                                  {bill.dueDate ? <DateText value={bill.dueDate} /> : t('Immediate')}
                       </td>
                       <td className="px-6 py-4 text-right font-mono font-bold text-slate-900 dark:text-white">
                         {bill.totalAmount?.toLocaleString()} {bill.currency}
@@ -257,7 +262,7 @@ export const SupplierBillListPage: React.FC = () => {
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          {bill.status === 'DRAFT' && (
+                          {bill.status === 'DRAFT' && may('bill.post') && (
                             <button
                               onClick={() => handlePostBill(bill._id)}
                               disabled={actionId === bill._id}
@@ -267,7 +272,7 @@ export const SupplierBillListPage: React.FC = () => {
                             </button>
                           )}
 
-                          {['POSTED', 'PARTIALLY_PAID'].includes(bill.status) && (
+                          {['POSTED', 'PARTIALLY_PAID'].includes(bill.status) && may('bill.pay') && (
                             <button
                               onClick={() => handleOpenPayment(bill)}
                               className="px-2.5 py-1 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded font-medium flex items-center gap-1"
@@ -461,7 +466,7 @@ export const SupplierBillListPage: React.FC = () => {
           totalTax={selectedBill.taxAmount}
           grandTotal={selectedBill.totalAmount}
           notes={selectedBill.notes ? t('Notes: {notes}', { notes: selectedBill.notes }) : undefined}
-          terms={`1. ${t('Due Date')}: ${selectedBill.dueDate ? new Date(selectedBill.dueDate).toLocaleDateString() : t('Immediate')}\n2. ${t('Reference')}: ${selectedBill.vendorInvoiceNumber || selectedBill.invoiceNumber || 'N/A'}`}
+          terms={`1. ${t('Due Date')}: ${selectedBill.dueDate ? calendarDateText(selectedBill.dueDate, useUIStore.getState().calendar, useUIStore.getState().language) : t('Immediate')}\n2. ${t('Reference')}: ${selectedBill.vendorInvoiceNumber || selectedBill.invoiceNumber || 'N/A'}`}
         />
       )}
     </div>

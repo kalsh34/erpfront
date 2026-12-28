@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../../lib/api';
+import { useCan } from '../../../stores/authStore';
 import {
   FileSignature,
   Search,
@@ -11,9 +12,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useP } from '../i18n';
+import { DateInput, DateText } from '../../../components/ui';
 import { PurchaseStatusBadge } from '../components/PurchaseStatusBadge';
 
 export const RFQListPage: React.FC = () => {
+  const may = useCan();
   const t = useP();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -81,7 +84,7 @@ export const RFQListPage: React.FC = () => {
   }, [fetchRFQs]);
 
   useEffect(() => {
-    if (searchParams.get('new') === 'true') {
+    if (searchParams.get('new') === 'true' && may('purchase.create')) {
       setIsModalOpen(true);
     }
   }, [searchParams]);
@@ -160,13 +163,13 @@ export const RFQListPage: React.FC = () => {
             {t('Request quotes from approved suppliers, compare vendor bids, and convert approved quotations to POs.')}
           </p>
         </div>
-        <button
+        {may('purchase.create') && <button
           onClick={() => setIsModalOpen(true)}
           className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-500 transition-colors shadow-sm"
         >
           <Plus size={16} />
           {t('Create RFQ')}
-        </button>
+        </button>}
       </div>
 
       {/* Filters Bar */}
@@ -250,7 +253,7 @@ export const RFQListPage: React.FC = () => {
                       </span>
                     </td>
                     <td className="py-3 px-4 text-slate-500 dark:text-slate-400">
-                      {new Date(rfq.rfqDate).toLocaleDateString()}
+                      <DateText value={rfq.rfqDate} />
                     </td>
                     <td className="py-3 px-4 font-medium text-slate-900 dark:text-white">
                       {rfq.supplierId?.name || '-'}
@@ -339,11 +342,9 @@ export const RFQListPage: React.FC = () => {
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
                     {t('Expected Delivery Date')}
                   </label>
-                  <input
-                    type="date"
-                    value={formData.expectedDeliveryDate}
-                    onChange={(e) => setFormData({ ...formData, expectedDeliveryDate: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-navy-600 bg-white dark:bg-navy-900 text-slate-900 dark:text-white"
+                  <DateInput
+                    value={formData.expectedDeliveryDate || ''}
+                    onChange={(v) => setFormData({ ...formData, expectedDeliveryDate: v })}
                   />
                 </div>
 

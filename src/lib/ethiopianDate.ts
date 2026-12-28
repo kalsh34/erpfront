@@ -101,6 +101,21 @@ export function formatEthiopianDate(input: Date | string, lang: 'en' | 'am' = 'e
   return `${dd}/${mm}/${e.year} ${lang === 'am' ? 'ዓ.ም' : 'EC'}`;
 }
 
+/** Ethiopian date range of one Gregorian month, e.g. "Meskerem 21 – Tikimt 20, 2019 EC". */
+export function ethiopianMonthRange(year: number, month: number, lang: 'en' | 'am' = 'en'): string {
+  const first = gregorianToEthiopian(`${year}-${String(month).padStart(2, '0')}-01`);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const last = gregorianToEthiopian(`${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`);
+  if (!first || !last) return '';
+  const era = lang === 'am' ? 'ዓ.ም' : 'EC';
+  const fmt = (e: EthiopianDate, withYear: boolean) =>
+    `${ethiopianMonthName(e.month, lang)} ${e.day}${withYear ? `, ${e.year}` : ''}`;
+  if (first.year === last.year) {
+    return `${fmt(first, false)} – ${fmt(last, true)} ${era}`;
+  }
+  return `${fmt(first, true)} ${era} – ${fmt(last, true)} ${era}`;
+}
+
 /** Today in the Ethiopian calendar. */
 export function todayEthiopian(): EthiopianDate {
   return gregorianToEthiopian(new Date())!;

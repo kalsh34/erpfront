@@ -41,6 +41,8 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+let lastAccessCheck = 0;
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -52,6 +54,12 @@ api.interceptors.response.use(
       // ProtectedRoute reacts to the auth state change and client-side redirects
       // to /login without touching the network.
       useAuthStore.getState().logout();
+    }
+    // Refused: the account's access may have been changed since it was loaded,
+    // so read it again and let the menus and buttons follow.
+    if (error.response?.status === 403 && error.config?.url !== '/auth/me' && Date.now() - lastAccessCheck > 10_000) {
+      lastAccessCheck = Date.now();
+      void useAuthStore.getState().fetchMe();
     }
     return Promise.reject(error);
   }

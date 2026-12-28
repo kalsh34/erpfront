@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import api from '../../lib/api';
-import { InfoTooltip } from '../../components/ui';
+import { useCan } from '../../stores/authStore';
+import { DateInput, InfoTooltip } from '../../components/ui';
 import { FieldHint } from '../../help';
 import { EmployeeCategory } from '../../types';
 import { useT, useLang, formatDate } from '../../i18n';
@@ -86,9 +87,13 @@ const labelCls = 'block text-sm font-medium text-ink mb-1.5';
 
 export default function ContractForm() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromContracts = !!(location.state as { fromContracts?: boolean } | null)?.fromContracts;
+  const goBack = () => { if (fromContracts) navigate(-1); else navigate('/employees'); };
   const t = useT();
   const lang = useLang();
   const { employeeId } = useParams<{ employeeId: string }>();
+  const may = useCan();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [salaryHistory, setSalaryHistory] = useState<SalaryHistoryEntry[]>([]);
 
@@ -199,6 +204,8 @@ export default function ContractForm() {
   }, [employeeId]);
 
   const isUpdate = !!existingContract;
+  // Without the right to save, the page shows the contract with every field closed.
+  const maySave = may(isUpdate ? 'contract.update' : 'contract.create');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -224,7 +231,7 @@ export default function ContractForm() {
       } else {
         await api.post('/contracts', payload);
       }
-      navigate('/employees');
+      goBack();
     } catch (err: any) {
       setError(err.response?.data?.message || t('failedSaveContract'));
     } finally {
@@ -260,13 +267,13 @@ export default function ContractForm() {
         <div className="flex gap-3">
           <button
             type="button"
-            onClick={() => navigate('/employees')}
+            onClick={goBack}
             className="h-10 px-5 flex items-center gap-2 rounded-lg border border-line text-sm font-medium text-muted hover:bg-subtle transition-colors"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
             {t('backToEmployees')}
           </button>
-          <button
+          {maySave && <button
             onClick={handleSubmit}
             disabled={saving}
             className="h-10 px-5 flex items-center gap-2 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 transition-colors shadow-sm disabled:opacity-50"
@@ -275,7 +282,7 @@ export default function ContractForm() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
             </svg>
             {saving ? t('saving') : t('saveContract')}
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -283,7 +290,7 @@ export default function ContractForm() {
         <div className="bg-danger-subtle text-danger-text p-3 rounded-lg text-sm border border-danger-line">{error}</div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit}><fieldset disabled={!maySave} className="space-y-6">
         {/* Contract Information */}
         <div className="bg-surface rounded-xl border border-line p-6">
           <div className="flex items-center gap-2 mb-6">
@@ -327,25 +334,21 @@ export default function ContractForm() {
 
             {/* Contract Start Date */}
             <div>
-              <label className={labelCls}>{t('contractStartDate')} *</label>
-              <input
-                type="date"
-                value={form.contractStartDate}
-                onChange={(e) => setForm({ ...form, contractStartDate: e.target.value })}
+              <DateInput
+                label={`${t('contractStartDate')} *`}
                 required
-                className={inputCls}
+                value={form.contractStartDate}
+                onChange={(v) => setForm({ ...form, contractStartDate: v })}
               />
             </div>
 
             {/* Contract End Date — hidden for Full-Time */}
             {form.contractType !== 'Full-Time' && (
               <div>
-                <label className={labelCls}>{t('contractEndDate')}</label>
-                <input
-                  type="date"
+                <DateInput
+                  label={t('contractEndDate')}
                   value={form.contractEndDate}
-                  onChange={(e) => setForm({ ...form, contractEndDate: e.target.value })}
-                  className={inputCls}
+                  onChange={(v) => setForm({ ...form, contractEndDate: v })}
                 />
               </div>
             )}
@@ -636,7 +639,7 @@ export default function ContractForm() {
             />
           </div>
         </div>
-      </form>
+      </fieldset></form>
     </div>
   );
 }

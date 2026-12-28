@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useT, useLang } from '../../i18n';
 import { useAuthStore, can } from '../../stores/authStore';
+import { DateText } from '../../components/ui/CalendarDate';
 import {
   askAssistantStream,
   fetchAssistantStatus,
@@ -29,8 +30,10 @@ interface ChatMessage {
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 const formatCell = (value: unknown): string => {
-  if (value === null || value === undefined) return '—';
+  if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'number') return value.toLocaleString('en-US');
   if (typeof value === 'boolean') return value ? 'yes' : 'no';
   if (typeof value === 'string') return value;
@@ -49,10 +52,10 @@ function ResultTable({ trace }: { trace: AssistantQueryTrace }) {
   }
   const columns = (trace.columns ?? Object.keys(rows[0])).slice(0, 8);
   return (
-    <div className="overflow-x-auto rounded-lg border border-line">
+    <div className="overflow-auto max-h-80 rounded-lg border border-line">
       <table className="min-w-full text-xs">
         <thead>
-          <tr className="bg-subtle/60">
+          <tr className="sticky top-0 bg-subtle">
             {columns.map((column) => (
               <th key={column} className="text-left px-3 py-2 font-semibold text-muted whitespace-nowrap">
                 {column}
@@ -65,7 +68,11 @@ function ResultTable({ trace }: { trace: AssistantQueryTrace }) {
             <tr key={index} className="border-t border-line">
               {columns.map((column) => (
                 <td key={column} className="px-3 py-1.5 text-ink whitespace-nowrap">
-                  {formatCell(row[column])}
+                  {typeof row[column] === 'string' && ISO_DATE.test(row[column] as string) ? (
+                    <DateText value={row[column] as string} />
+                  ) : (
+                    formatCell(row[column])
+                  )}
                 </td>
               ))}
             </tr>
@@ -88,9 +95,12 @@ export default function AssistantPage() {
   const [step, setStep] = useState('');
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [statusError, setStatusError] = useState('');
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestions, setSuggestions] = useState<{ en: string[]; am: string[] }>({ en: [], am: [] });
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const lastRef = useRef<HTMLDivElement>(null);
+  const lastQuestion = useRef<string | undefined>(undefined);
+  const shownSuggestions = lang === 'am' && suggestions.am.length ? suggestions.am : suggestions.en;
 
   useEffect(() => {
     if (!allowed) return;
@@ -99,7 +109,7 @@ export default function AssistantPage() {
       .then((status) => {
         if (cancelled) return;
         setConfigured(status.configured);
-        setSuggestions(status.suggestions);
+        setSuggestions({ en: status.suggestions, am: status.suggestionsAm });
       })
       .catch((error: Error) => {
         if (!cancelled) setStatusError(error.message);
@@ -110,7 +120,10 @@ export default function AssistantPage() {
   }, [allowed]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    // Keep the question box in view; a long answer is shown from its beginning instead.
+    const last = lastRef.current;
+    const tall = !!last && last.offsetHeight > window.innerHeight * 0.55;
+    (tall ? last : endRef.current)?.scrollIntoView({ behavior: 'smooth', block: tall ? 'start' : 'end' });
   }, [messages, busy]);
 
   const submit = useCallback(
@@ -119,6 +132,8 @@ export default function AssistantPage() {
       if (!question || busy) return;
 
       const assistantId = newId();
+      const earlier = lastQuestion.current;
+      lastQuestion.current = question;
       setMessages((previous) => [
         ...previous,
         { id: newId(), role: 'user', text: question },
@@ -130,7 +145,7 @@ export default function AssistantPage() {
 
       let answered = false;
       try {
-        await askAssistantStream(question, lang === 'am' ? 'am' : 'en', (event) => {
+        await askAssistantStream(question, lang === 'am' ? 'am' : 'en', earlier, (event) => {
           if (event.type === 'step') {
             setStep(event.label);
             return;
@@ -229,6 +244,7 @@ export default function AssistantPage() {
           <button
             onClick={() => {
               setMessages([]);
+              lastQuestion.current = undefined;
               setInput('');
             }}
             className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-line bg-surface text-xs font-medium text-muted hover:text-ink"
@@ -261,13 +277,13 @@ export default function AssistantPage() {
           <div className="rounded-2xl border border-line bg-surface p-6">
             <p className="text-sm font-medium text-ink">{t('assistantEmptyTitle')}</p>
             <p className="mt-1 text-xs text-muted">{t('assistantEmptyBody')}</p>
-            {suggestions.length > 0 && (
+            {shownSuggestions.length > 0 && (
               <>
                 <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-muted">
                   {t('assistantSuggestions')}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {suggestions.map((suggestion) => (
+                  {shownSuggestions.map((suggestion) => (
                     <button
                       key={suggestion}
                       onClick={() => submit(suggestion)}
@@ -283,7 +299,7 @@ export default function AssistantPage() {
           </div>
         )}
 
-        {messages.map((message) =>
+        {messages.map((message, position) =>
           message.role === 'user' ? (
             <div key={message.id} className="flex justify-end">
               <div className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 dark:bg-primary-600 text-white px-4 py-2.5 text-sm whitespace-pre-wrap">
@@ -291,7 +307,11 @@ export default function AssistantPage() {
               </div>
             </div>
           ) : (
-            <div key={message.id} className="flex justify-start">
+            <div
+              key={message.id}
+              ref={position === messages.length - 1 ? lastRef : undefined}
+              className="flex justify-start scroll-mt-20"
+            >
               <div className="w-full max-w-[92%] rounded-2xl rounded-bl-md border border-line bg-surface px-4 py-3">
                 {!message.text && busy ? (
                   <p className="inline-flex items-center gap-2 text-sm text-muted">
@@ -310,13 +330,13 @@ export default function AssistantPage() {
 
                     {!!message.queries?.length && (
                       <div className="mt-3 space-y-3">
-                        {message.queries.map((trace, index) => (
+                        {message.queries.filter((trace) => !trace.hidden).map((trace, index) => (
                           <div key={`${message.id}-${index}`}>
                             <p className="mb-1.5 inline-flex items-center gap-1.5 text-[11px] text-muted">
                               <Database className="w-3.5 h-3.5" />
-                              {trace.collection}
+                              {trace.label ?? trace.collection}
                               <span className="text-muted/70">
-                                · {trace.rowCount} {t('assistantRows')}
+                                · {trace.rowCount} {t(trace.rowCount === 1 ? 'assistantRow' : 'assistantRows')}
                                 {trace.truncated ? ' (truncated)' : ''}
                               </span>
                             </p>
@@ -330,7 +350,7 @@ export default function AssistantPage() {
                             {t('assistantHow')}
                           </summary>
                           <div className="mt-2 space-y-2">
-                            {message.queries.map((trace, index) => (
+                            {message.queries.filter((trace) => !Array.isArray(trace.pipeline) || trace.pipeline.length > 0).map((trace, index) => (
                               <pre
                                 key={`${message.id}-q-${index}`}
                                 className="overflow-x-auto rounded-lg bg-subtle/60 border border-line p-3 text-[11px] text-ink"
@@ -384,7 +404,6 @@ export default function AssistantPage() {
             </div>
           ),
         )}
-        <div ref={endRef} />
       </div>
 
       <form
@@ -392,7 +411,7 @@ export default function AssistantPage() {
           event.preventDefault();
           submit(input);
         }}
-        className="sticky bottom-4 mt-5 rounded-2xl border border-line bg-surface p-2 shadow-sm"
+        className="sticky bottom-4 mt-5 mr-14 xl:mr-0 rounded-2xl border border-line bg-surface p-2 shadow-sm"
       >
         <div className="flex items-end gap-2">
           <textarea
@@ -419,6 +438,7 @@ export default function AssistantPage() {
           </button>
         </div>
       </form>
+      <div ref={endRef} className="h-4" />
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { Download, FileText, Printer, Search, ShieldCheck } from 'lucide-react';
 import { Badge, Button, Card, PageHeader } from '../../components/ui';
 import { useAuthStore } from '../../stores/authStore';
 import { useT } from '../../i18n';
-import { buildSop, downloadSop, printSop, sopDocsForRole, sopModuleLabel } from '../../sop';
+import { buildSop, downloadSop, printSop, sopDocsFor, sopModuleLabel } from '../../sop';
 
 /**
  * SOP LIBRARY — every controlled procedure the signed-in role may read.
@@ -21,7 +21,7 @@ export default function SopLibraryPage() {
   const [query, setQuery] = useState('');
   const [moduleId, setModuleId] = useState<string>('all');
 
-  const docs = useMemo(() => sopDocsForRole(user?.role).map(buildSop), [user?.role]);
+  const docs = useMemo(() => sopDocsFor(user).map(buildSop), [user]);
 
   const modules = useMemo(() => {
     const seen: string[] = [];

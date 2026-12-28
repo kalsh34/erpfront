@@ -8,6 +8,7 @@ import { getModuleGroupForRoute } from './config/modules';
 import LoginPage from './features/auth/LoginPage';
 import DashboardPage from './features/dashboard/DashboardPage';
 import EmployeeList from './features/employees/EmployeeList';
+import CandidatesPage from './features/candidates/CandidatesPage';
 import EmployeeForm from './features/employees/EmployeeForm';
 import { SiteList } from './features/sites/SiteList';
 import SiteDetail from './features/sites/SiteDetail';
@@ -15,12 +16,13 @@ import CompanyList from './features/companies/CompanyList';
 import RotationListPage from './features/rotations/RotationListPage';
 import RotationWizardPage from './features/rotations/RotationWizardPage';
 import RotationDetailPage from './features/rotations/RotationDetailPage';
-import StaffAttendancePage from './features/staff-attendance/StaffAttendancePage';
+// Staff Attendance page is removed from HR for now.
 import GuardAttendancePage from './features/attendance/GuardAttendancePage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import OrganizationStructurePage from './features/organization/OrganizationStructurePage';
 import GuardsPage from './features/guards/GuardsPage';
-import SosAlertsPage from './features/sos/SosAlertsPage';
+// SOS is commented out for now.
+// import SosAlertsPage from './features/sos/SosAlertsPage';
 // Guard Patrols page is not ready yet — kept in the repo but not routed/shown.
 // import GuardPatrolsPage from './features/guards/GuardPatrolsPage';
 import MySitesPage from './features/guard/MySitesPage';import MyProfilePage from './features/guard/MyProfilePage';
@@ -34,8 +36,7 @@ import GuarantorPage from './features/guarantor/GuarantorPage';
 import StaffPayrollPage from './features/staff-payroll/StaffPayrollPage';
 import GuardPayrollPage from './features/guard-payroll/GuardPayrollPage';
 import ModuleReportsPage from './features/reports/ModuleReportsPage';
-// Ask Vital (assistant) is commented out for now. The page file stays on disk.
-// import AssistantPage from './features/assistant/AssistantPage';
+import AssistantPage from './features/assistant/AssistantPage';
 import SopLibraryPage from './features/sop/SopLibraryPage';
 import SopPreviewPage from './features/sop/SopPreviewPage';
 import { HelpProvider, HelpWidget, HelpPanel, TourOverlay, HelpCenter } from './help';
@@ -45,6 +46,12 @@ import ServiceRolesPage from './features/marketing/ServiceRolesPage';
 import ProformaListPage from './features/marketing/ProformaListPage';
 import ProformaWizardPage from './features/marketing/ProformaWizardPage';
 import ProformaDetailPage from './features/marketing/ProformaDetailPage';
+import CrmTodayPage from './features/crm/TodayPage';
+import CrmPipelinePage from './features/crm/PipelinePage';
+import CrmDealPage from './features/crm/DealPage';
+import CrmClientsPage, { ClientPage as CrmClientPage } from './features/crm/ClientsPage';
+import CrmInsightsPage from './features/crm/InsightsPage';
+import CrmSettingsPage from './features/crm/SettingsPage';
 
 // Procurement / Purchase Module Pages
 import { PurchaseDashboardPage } from './features/procurement/pages/PurchaseDashboardPage';
@@ -90,6 +97,7 @@ function AppLayout() {
           <Route path="/" element={<DashboardPage />} />
 
           <Route path="/employees" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.CEO]}><EmployeeList /></ProtectedRoute>} />
+          <Route path="/candidates" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.OPERATIONS, UserRole.CEO]}><CandidatesPage /></ProtectedRoute>} />
           <Route path="/employees/new" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN]}><EmployeeForm /></ProtectedRoute>} />
           <Route path="/employees/:id/edit" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN]}><EmployeeForm /></ProtectedRoute>} />
           <Route path="/employees/:id/guarantor" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.CEO]}><GuarantorPage /></ProtectedRoute>} />
@@ -101,7 +109,8 @@ function AppLayout() {
           <Route path="/sites/:id" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.CEO]}><SiteDetail /></ProtectedRoute>} />
 
           <Route path="/guards" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.OPERATIONS, UserRole.CEO]}><GuardsPage /></ProtectedRoute>} />
-          <Route path="/sos" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO]}><SosAlertsPage /></ProtectedRoute>} />
+          {/* SOS is commented out for now. */}
+          {/* <Route path="/sos" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO]}><SosAlertsPage /></ProtectedRoute>} /> */}
           {/* Guard Patrols: page is not ready yet — route commented out on purpose.
           <Route path="/guard-patrols" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.CEO]}><GuardPatrolsPage /></ProtectedRoute>} />
           */}
@@ -109,7 +118,9 @@ function AppLayout() {
           <Route path="/rotations/new" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.OPERATIONS]}><RotationWizardPage /></ProtectedRoute>} />
           <Route path="/rotations/:id" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.HR_ADMIN, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO]}><RotationDetailPage /></ProtectedRoute>} />
 
-          <Route path="/staff-attendance" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.CEO]}><StaffAttendancePage /></ProtectedRoute>} />
+          {/* Staff Attendance is removed from HR for now — old links go to Employees. */}
+          {/* Intentional redirect: Staff Attendance is disabled; old links go to Employees. */}
+          <Route path="/staff-attendance" element={<Navigate to="/employees" replace />} />
           <Route path="/attendance" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.OPERATIONS, UserRole.FINANCE_OFFICER, UserRole.CEO]}><GuardAttendancePage /></ProtectedRoute>} />
 
           <Route path="/departments" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.CEO]}><OrganizationStructurePage /></ProtectedRoute>} />
@@ -125,9 +136,8 @@ function AppLayout() {
           <Route path="/settings" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.FINANCE_OFFICER, UserRole.CEO]}><SettingsPage /></ProtectedRoute>} />
           <Route path="/reports" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO]}><ModuleReportsPage /></ProtectedRoute>} />
 
-          {/* Ask Vital — read-only AI assistant over the ERP data. Disabled for
-              now: uncomment this route and the import above to switch it back on. */}
-          {/* <Route path="/assistant" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO]}><AssistantPage /></ProtectedRoute>} /> */}
+          {/* Ask Vital — read-only AI assistant over the ERP data. */}
+          <Route path="/assistant" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO]}><AssistantPage /></ProtectedRoute>} />
 
           {/* SOP Library — controlled, downloadable procedures per module */}
           <Route path="/sop" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO]}><SopLibraryPage /></ProtectedRoute>} />
@@ -155,6 +165,16 @@ function AppLayout() {
           <Route path="/marketing/proformas/new" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.CEO]}><ProformaWizardPage /></ProtectedRoute>} />
           <Route path="/marketing/proformas/:id" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.CEO]}><ProformaDetailPage /></ProtectedRoute>} />
 
+          {/* Sales & CRM: open to anyone holding crm.read (role default or module grant) */}
+          <Route path="/crm" element={<Navigate to="/crm/today" replace />} />
+          <Route path="/crm/today" element={<ProtectedRoute permission="crm.read"><CrmTodayPage /></ProtectedRoute>} />
+          <Route path="/crm/pipeline" element={<ProtectedRoute permission="crm.read"><CrmPipelinePage /></ProtectedRoute>} />
+          <Route path="/crm/deals/:id" element={<ProtectedRoute permission="crm.read"><CrmDealPage /></ProtectedRoute>} />
+          <Route path="/crm/clients" element={<ProtectedRoute permission="crm.read"><CrmClientsPage /></ProtectedRoute>} />
+          <Route path="/crm/clients/:id" element={<ProtectedRoute permission="crm.read"><CrmClientPage /></ProtectedRoute>} />
+          <Route path="/crm/insights" element={<ProtectedRoute permission="crm.read"><CrmInsightsPage /></ProtectedRoute>} />
+          <Route path="/crm/settings" element={<ProtectedRoute permission="crm.settings"><CrmSettingsPage /></ProtectedRoute>} />
+
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
         </main>
@@ -175,6 +195,19 @@ export default function App() {
       fetchMe();
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Access changed by an administrator reaches an open screen without signing in again.
+  useEffect(() => {
+    let last = Date.now();
+    const again = () => {
+      if (document.hidden || !useAuthStore.getState().isAuthenticated || Date.now() - last < 30_000) return;
+      last = Date.now();
+      void fetchMe();
+    };
+    window.addEventListener('focus', again);
+    const timer = window.setInterval(again, 120_000);
+    return () => { window.removeEventListener('focus', again); window.clearInterval(timer); };
+  }, [fetchMe]);
 
   return (
     <BrowserRouter>

@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Clock, MapPin, Route } from 'lucide-react';
 import GuardLayout from './GuardLayout';
 import { fetchMyShifts, errorMessage, fmtTime, fmtDate, fmtHours, MyShiftsData } from './guardApi';
-import { useT } from '../../i18n';
+import { useLang, useT, getMonthNames } from '../../i18n';
+import { PeriodRangeHint, calendarPeriodText, useCalendar } from '../../components/ui/CalendarDate';
 
 interface SiteHistoryRow {
   id: string;
@@ -18,6 +19,8 @@ interface SiteHistoryRow {
 
 export default function GuardShiftsPage() {
   const t = useT();
+  const lang = useLang();
+  const calendar = useCalendar();
   const [data, setData] = useState<MyShiftsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -34,8 +37,14 @@ export default function GuardShiftsPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  const monthLabel = data?.periodKey
-    ? new Date(`${data.periodKey}-01T00:00:00`).toLocaleDateString([], { month: 'long', year: 'numeric' })
+  const monthLabel = data?.periodKey && /^(\d{4})-(\d{2})$/.test(data.periodKey)
+    ? calendarPeriodText(
+        Number(data.periodKey.slice(0, 4)),
+        Number(data.periodKey.slice(5, 7)),
+        calendar,
+        lang,
+        getMonthNames(lang)[Number(data.periodKey.slice(5, 7)) - 1],
+      )
     : '';
 
   // Sites the guard has worked, built from the shift history already loaded.
@@ -87,6 +96,9 @@ export default function GuardShiftsPage() {
           <div className="flex items-center gap-2 text-muted text-sm">
             <Clock className="w-4 h-4" />
             {t('hoursThisMonth')} {monthLabel && <span className="text-xs">({monthLabel})</span>}
+            {data?.periodKey && /^(\d{4})-(\d{2})$/.test(data.periodKey) && (
+              <PeriodRangeHint year={Number(data.periodKey.slice(0, 4))} month={Number(data.periodKey.slice(5, 7))} />
+            )}
           </div>
           <p className="text-2xl font-bold text-ink">{fmtHours(data?.monthHours)}</p>
         </div>

@@ -60,9 +60,8 @@ const GUIDES: PageGuide[] = [
     module: 'AI Assistant',
     title: 'Ask Vital',
     purpose:
-      'Ask a question in plain language and get an answer computed from the live ERP database. The assistant is read-only: it can query records but never create, edit or delete anything.',
+      'Ask a question in plain language and get an answer computed from the live ERP database. It works on its own, with no AI key. It is read-only: it can look up records but never create, edit or delete anything.',
     prerequisites: [
-      'An administrator has set the AI API key on the server — otherwise the page says the assistant is not switched on yet.',
       'Your user holds the AI Assistant module (granted by an administrator in Settings → Users).',
     ],
     steps: [
@@ -73,8 +72,11 @@ const GUIDES: PageGuide[] = [
             text: 'Type the question in English or Amharic and press Enter (Shift+Enter starts a new line).',
           },
           {
-            text: 'Be specific when it matters: name the month, site or status you mean.',
+            text: 'Name the person, site, client or month you mean. A code such as VSP-G101 always finds the right person.',
             example: '“Total net pay of the November guard payroll run”',
+          },
+          {
+            text: 'Small typing mistakes are understood. If two people share a name, it asks which one you mean.',
           },
         ],
       },
@@ -82,7 +84,7 @@ const GUIDES: PageGuide[] = [
         title: 'Check the evidence',
         items: [
           {
-            text: 'Every answer shows the rows it used, and “How I got this” shows the exact collection and query.',
+            text: 'Every answer shows the rows it used, and “How I got this” shows exactly what was looked up.',
           },
           {
             text: 'If a number looks wrong, open the module itself and compare — the assistant reads the same data.',
@@ -92,7 +94,10 @@ const GUIDES: PageGuide[] = [
       {
         title: 'Follow up',
         items: [
-          { text: 'Use a suggested follow-up, or ask a narrower question.' },
+          {
+            text: 'Use a suggested follow-up, or continue in a few words. It remembers your last question.',
+            example: '“Guard payroll in November”, then “and in December?”',
+          },
           {
             text: '“New question” clears the chat. Each question is recorded in the audit trail with the collections it read.',
           },
@@ -103,20 +108,23 @@ const GUIDES: PageGuide[] = [
       title: 'If it cannot answer',
       items: [
         {
-          text: '“Not switched on yet” means the server has no AI key — ask an administrator to set AI_API_KEY.',
+          text: '“I did not understand” means it will not guess. Use simpler words and name one thing: guards, a site, payroll, attendance, a month.',
+        },
+        {
+          text: 'It answers from the records in this system only. It does not give advice, write letters or change data.',
         },
         {
           text: 'A permission message means your user lacks the AI Assistant module.',
         },
         {
-          text: 'A refusal about a collection means your role cannot read that module; the assistant follows the same access rules as the rest of the app.',
+          text: '“You cannot see that information” means your role cannot read that module; the assistant follows the same access rules as the rest of the app.',
         },
       ],
     },
     actions: [
       {
         label: 'Ask',
-        does: 'Sends the question and shows the answer with its supporting rows and the query behind it.',
+        does: 'Sends the question and shows the answer with the rows behind it.',
       },
       {
         label: 'New question',
@@ -135,7 +143,7 @@ const GUIDES: PageGuide[] = [
     title: 'Sign In',
     purpose: 'The single entry point. Your email and password identify you, and your account role then decides everything you can see and do inside Vital-ERP.',
     prerequisites: [
-      'A system account created by a Super Admin (Settings → Provision New User). Password minimum is enforced by the backend.',
+      'A system account created by a Super Admin (Settings → Accounts → New account). Password minimum is enforced by the backend.',
       'Your account must be in the ACTIVE state — suspended accounts are rejected with a message.',
     ],
     steps: [{ title: 'Sign in', items: [
@@ -560,7 +568,7 @@ const GUIDES: PageGuide[] = [
     purpose: 'Records how many hours each guard worked per site per day or month, and classifies them as normal, Sunday or OT hours — the input for Guard Payroll.',
     prerequisites: [
       'Guards assigned to the site (Operations → Guards) with an attendable status.',
-      'A payroll period that is not locked by Guard Payroll.',
+      'A guard whose site payroll for the month is not submitted yet.',
     ],
     steps: [{ title: 'The three tabs', items: [
       { text: 'Daily Entry: pick a site and date, see the roster, and enter each guard\u2019s hours; today/yesterday shortcuts preselect dates.' },
@@ -628,9 +636,10 @@ const GUIDES: PageGuide[] = [
       { text: 'Entering a bonus as overtime — overtime is taxed and pensionable, a bonus is neither.' },
       { text: 'Expecting recalculations to change an approved run — only DRAFT runs recalculate; approved/paid runs keep their snapshot.' },
       { text: 'Paying without checking the run list first — payment reference numbers and bank exports live under the run actions.' },
+      { text: 'You prepared this run, so Approve is refused: another account with that right must do it. This is the two-person rule (Settings → Who can do what).' },
     ]},
     actions: [
-      { label: 'Calculate payroll', does: 'Creates the month\u2019s run and computes all staff from contract snapshots + tax/pension config.', requiresPermission: 'office-payroll.create' },
+      { label: 'Calculate payroll', does: 'Creates the month\u2019s run and computes all staff from contract snapshots + tax/pension config.', requiresPermission: 'office-payroll.calculate' },
       { label: 'Submit', does: 'Locks the run for review; inputs become read-only until returned.', impact: 'locking' },
       { label: 'Check', does: 'Records the checker and prepares state for approval.', impact: 'statutory' },
       { label: 'Approve', does: 'Finalizes amounts and settles active loan/advance installments.', impact: 'statutory' },
@@ -654,7 +663,7 @@ const GUIDES: PageGuide[] = [
     prerequisites: [
       'Every guard has: an ACTIVE contract, exactly one primary site, a compensation amount for each site worked, and monthly hours recorded.',
       'Tax/pension configuration effective for the month (Settings tab).',
-      'An unlocked period while entering data; the period locks on Submit.',
+      'Hours entered before Submit; submitting a site locks that month\u2019s hours for the guards it pays, other sites stay open.',
     ],
     steps: [{ title: 'A payroll month', items: [
       { text: 'Setup & readiness: the page lists exactly what is missing and links to the fix (assignments, attendance, compensation, settings).' },
@@ -669,18 +678,19 @@ const GUIDES: PageGuide[] = [
       { text: 'Recalculating expectations after Submit — the run is locked; use Return for correction, then Recalculate.' },
       { text: 'Changing site compensation before a historic payroll question — history reads the row that was effective that month, not the current one.' },
       { text: 'Paying before the run is APPROVED — Mark as paid appears only then.' },
+      { text: 'You prepared this run, so Approve is refused: another account with that right must do it. This is the two-person rule (Settings → Who can do what).' },
     ]},
     actions: [
       { label: 'Calculate payroll', does: 'Creates the run for the selected month; blocked until every readiness item is resolved and the period is not locked.', requiresPermission: 'guard-payroll.calculate', impact: 'statutory' },
       { label: 'Refresh readiness', does: 'Re-checks the requirements list.' },
-      { label: 'Submit', does: 'Locks attendance and payroll for the period and moves the run into review.', impact: 'locking' },
+      { label: 'Submit', does: 'Moves the selected site\u2019s payroll into review and locks that month\u2019s hours for the guards it pays. Other sites stay open.', impact: 'locking' },
       { label: 'Check', does: 'Confirms guard results and statutory deductions were checked.', impact: 'statutory' },
       { label: 'Approve', does: 'Finalizes amounts and settles loan installments.', impact: 'statutory' },
       { label: 'Mark as paid', does: 'Records payment reference per guard; does not execute a bank transfer itself.', requiresPermission: 'guard-payroll.pay', impact: 'irreversible' },
       { label: 'Return for correction', does: 'Reopens the run for editing with a mandatory written reason.', requiresPermission: 'guard-payroll.return', impact: 'statutory' },
       { label: 'Recalculate', does: 'Replaces the editable calculation with current attendance, rates and deductions.' },
       { label: 'View breakdown', does: 'Opens the per-guard, per-site calculation trace; read-only once submitted.' },
-      { label: 'Save compensation', does: 'Records a site\u2019s compensation effective from a date.', requiresPermission: 'guard-payroll.rates', impact: 'statutory' },
+      { label: 'Save compensation', does: 'Records a site\u2019s compensation effective from a date.', requiresPermission: 'guard-payroll.site-rates', impact: 'statutory' },
       { label: 'Exports (bank/tax/pension/register)', does: 'CSVs for statutory filings and banks; enabled for APPROVED/PAID runs.' },
     ],
     next: [
@@ -703,7 +713,7 @@ const GUIDES: PageGuide[] = [
       { text: 'Change password needs your current password; the new password must be at least 6 characters and match its confirmation.' },
     ]}],
     problems: { title: 'Common mistakes', items: [
-      { text: 'Expecting role changes here — role assignment is a Settings (provisioning) function.' },
+      { text: 'Expecting role or access changes here — an administrator does that in Settings → Accounts.' },
     ]},
     actions: [
       { label: 'Save Changes', does: 'Persists profile edits.' },
@@ -715,25 +725,32 @@ const GUIDES: PageGuide[] = [
   {
     id: 'settings',
     module: 'Administration',
-    title: 'System & User Directory',
-    purpose: 'Administration hub: provision users, see and adjust their module access, read the effective role\u2192permission matrix, and follow the audit log.',
+    title: 'Accounts & Access',
+    purpose: 'Decide what every account may do: first give it a module, then tick each action inside it. What is not ticked is hidden on screen and refused by the server.',
     prerequisites: [
-      'Super Admin, System Admin, Finance Officer, or CEO role.',
+      'An account with the right to manage accounts. Only a Super Admin can change another Super Admin or switch the two-person rule.',
     ],
-    steps: [{ title: 'Administration tasks', items: [
-      { text: 'Users tab: search users, review role / department / last login / 2FA / state, and adjust per-user Module Access (GRANT or DENY).' },
-      { text: 'Provision New User creates a login with a role; the role baseline is what the Roles & Permissions tab displays.', example: 'A user\u2019s DENY beats the role\u2019s GRANT, and module grants stack on top of the role\u2019s base permissions.' },
-      { text: 'Roles & Permissions tab: click a role row to expand its full effective permission list.' },
-      { text: 'Audit Log shows security-important events; System Settings and Integrations tabs are placeholders and say so explicitly.' },
+    steps: [{ title: 'Set up an account', items: [
+      { text: 'Accounts → New account. Enter the name, email and a first password, and choose the role. The role limits what can be ticked; it opens nothing by itself.' },
+      { text: 'Switch on each module the account needs. Until then its actions cannot be ticked.' },
+      { text: 'Tick the actions one by one: view, prepare, approve, delete, set up. Or start from a ready-made set, the usual access of the role, or a copy of another account, and then adjust it.', example: 'Payroll officer: calculate and submit staff payroll. Approve stays with another account.' },
+      { text: 'For a person who only looks: choose Read only. It gives viewing, plus Reports and Ask Vital if you leave those modules on, and nothing that changes data.' },
+      { text: 'Save. The account follows the new access within two minutes, or at once when the person returns to the page.' },
+    ]}, { title: 'Check who can do what', items: [
+      { text: 'Who can do what: see who prepares and who approves each kind of work, and who holds any single action.' },
+      { text: 'Two-person rule: when it is on, whoever prepared or submitted a payroll, order, quotation request, fuel entry or schedule cannot approve the same one.' },
+      { text: 'History on an account shows who changed its access, when, and what was added or removed.' },
     ]}],
     problems: { title: 'Common mistakes', items: [
-      { text: 'Granting a whole module for quick fixes without removing it later — access reviews rely on this being deliberate.' },
-      { text: 'Looking for a "forgot password" tool — password reset today is re-provisioning by an admin.' },
+      { text: 'Giving one account both the preparing and the approving action. The page warns you, and the two-person rule still stops that person approving their own work.' },
+      { text: 'Expecting accounts made before this page to change by themselves. They keep what their role gave them until you open them here and save.' },
+      { text: 'Deleting the account of someone who left. Deactivate it instead: the person cannot sign in and the history stays.' },
     ]},
     actions: [
-      { label: 'Provision User', does: 'Creates the account with First/Last name, email, password and role.', requiresPermission: 'user.create' },
-      { label: 'Access', does: 'Opens per-user module grants/denies; DENY overrides role defaults.', requiresPermission: 'user.update' },
-      { label: 'Expand role row', does: 'Shows every effective permission — read-only.' },
+      { label: 'New account', does: 'Creates the sign-in with exactly the access you tick.', requiresPermission: 'user.create' },
+      { label: 'Access', does: 'Opens the modules and actions of the account.', requiresPermission: 'user.access' },
+      { label: 'Reset password', does: 'Sets a new password and signs the account out everywhere.', requiresPermission: 'user.password' },
+      { label: 'Deactivate', does: 'Stops the account signing in. It can be activated again.', requiresPermission: 'user.status' },
     ],
     next: [{ label: 'Reports', route: '/reports' }],
     roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.FINANCE_OFFICER, UserRole.CEO],
@@ -877,7 +894,7 @@ const TOURS: Tour[] = [
       { title: 'Setup & readiness first', body: 'This checklist is the gate: contracts, exactly one primary site per guard, compensation per site, and monthly hours. Calculate stays disabled until everything is green.', target: 'gp-readiness' },
       { title: 'Validate rates before calculating', body: 'Each site\u2019s compensation amount and its effective date come from the Site Compensation tab. Past months always use the row that was effective then.', target: 'gp-runs-actions' },
       { title: 'Calculate payroll', body: 'One press computes every guard from the recorded hours. Problems (if any) list above the table with links into the right fix tab. Nothing is final yet — review now.', target: 'gp-results' },
-      { title: 'Review the lifecycle actions', body: 'Submit locks the period, Check confirms review, Approve finalizes amounts, Mark as paid records the payment reference, and Return for correction reopens a submitted run. Every action shows a confirmation and an audit entry.', target: 'gp-lifecycle' },
+      { title: 'Review the lifecycle actions', body: 'Submit locks the selected site only, Check confirms review, Approve finalizes amounts, Mark as paid records the payment reference, and Return for correction reopens a submitted run. Every action shows a confirmation and an audit entry.', target: 'gp-lifecycle' },
       { title: 'Site Compensation tab', body: 'Record agreed amounts per site with effective dates — this is the source of truth the calculation reads.' },
       { title: 'Settings tab', body: 'Transport %, dividers, tax tables and pension rules live here, each with its own effective date.' },
       { title: 'You\u2019re ready', body: 'The recommended order: readiness \u2192 calculate \u2192 review breakdowns \u2192 submit \u2192 check \u2192 approve \u2192 exports \u2192 mark paid. Restart this tour any time from the ? button.' },
@@ -893,7 +910,7 @@ const TOURS: Tour[] = [
       { title: 'Daily Entry', body: 'Pick the site and date, then enter each assigned guard\u2019s hours. The roster only shows guards assigned to that site on that date.', target: 'att-tabs' },
       { title: 'Monthly Hours', body: 'For each guard enter Normal, Sunday and OT hours. Normal hours pay at the basic hourly rate; Sunday and OT hours pay at the site\u2019s OT rate. A guard who is not primary at that site enters Sunday/OT hours only — the normal input is locked.' },
       { title: 'Monthly Totals', body: 'Read-only comparison: monthly sheets vs daily records, plus the payroll readiness check that Guard Payroll also enforces.' },
-      { title: 'Save rules', body: 'Save attendance saves the visible day; Save monthly hours saves all changed sheets. Locked periods (payroll submitted) make everything read-only until Finance returns for correction.', target: 'att-save-daily' },
+      { title: 'Save rules', body: 'Save attendance saves the visible day; Save monthly hours saves all changed sheets. Guards whose site payroll is already submitted are read-only until Finance returns that site for correction; everyone else stays open.', target: 'att-save-daily' },
     ],
   },
   {
@@ -986,9 +1003,9 @@ const ARTICLES: HelpArticle[] = [
     keywords: ['roles', 'permissions', 'access', 'denied'],
     roles: ALL_ADMIN_ROLES,
     body: [
-      'Every user has one role (Super Admin, System Admin, HR Admin, Finance Officer, Operations, Head, CEO, or Guard). The role carries a baseline permission set.',
-      'Admins can add per-user exceptions in Settings: grant/deny whole modules. A DENY always wins, regardless of role.',
-      'If a menu or button is hidden, it is because your effective permissions do not include it — not a bug. Ask your administrator for what you need.',
+      'Every account is given modules, and inside each module the single actions it may do: view, prepare, approve, delete, set up. The role (Super Admin, System Admin, HR Admin, Finance Officer, Operations, Head, CEO, or Guard) limits what can be given.',
+      'Preparing and approving are separate actions. With the two-person rule on, nobody can approve what they prepared.',
+      'If a menu or button is hidden, your account was not given that action. Ask your administrator for what you need.',
     ],
   },
   {
@@ -999,8 +1016,8 @@ const ARTICLES: HelpArticle[] = [
     roles: ALL_ADMIN_ROLES,
     body: [
       'Payroll periods are created when attendance is first filed for a month, and can be locked before payroll so figures stop moving.',
-      'Guard Payroll locks automatically when a run is Submitted; Staff attendance supports manual lock/unlock with reasons.',
-      'Unlocking a period with a submitted payroll requires the run to be returned for correction first.',
+      'Guard Payroll locks site by site: submitting a site locks that month\u2019s hours, at every site, for the guards that site pays. Other sites stay open. Staff attendance supports manual lock/unlock with reasons.',
+      'Unlocking a submitted site requires that site\u2019s payroll to be returned for correction first.',
     ],
   },
   {

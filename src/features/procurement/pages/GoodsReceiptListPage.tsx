@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../../lib/api';
+import { useCan } from '../../../stores/authStore';
 import {
   PackageCheck,
   Search,
@@ -11,8 +12,10 @@ import {
 import { PurchaseStatusBadge } from '../components/PurchaseStatusBadge';
 import { PurchasePrintModal } from '../components/PurchasePrintModal';
 import { useP } from '../i18n';
+import { DateText } from '../../../components/ui';
 
 export const GoodsReceiptListPage: React.FC = () => {
+  const may = useCan();
   const t = useP();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
@@ -68,13 +71,13 @@ export const GoodsReceiptListPage: React.FC = () => {
           </p>
         </div>
 
-        <button
+        {may('grn.manage') && <button
           onClick={() => navigate('/purchase/orders')}
           className="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-medium transition shadow-sm"
         >
           <PackageCheck className="w-4 h-4" />
           {t('Receive from Purchase Order')}
-        </button>
+        </button>}
       </div>
 
       {/* Filter and Search Bar */}
@@ -187,7 +190,7 @@ export const GoodsReceiptListPage: React.FC = () => {
                         {grn.deliveryNoteNumber || '—'}
                       </td>
                       <td className="px-6 py-4 text-xs text-slate-500">
-                        {new Date(grn.receiptDate || grn.createdAt).toLocaleDateString()}
+                        <DateText value={grn.receiptDate || grn.createdAt} />
                       </td>
                       <td className="px-6 py-4 text-right font-semibold text-slate-800 dark:text-white">
                         {t('{n} units', { n: totalItems })}

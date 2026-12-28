@@ -1,16 +1,15 @@
-import { AlertTriangle, Calculator, ChevronDown, ChevronLeft, ChevronUp, CirclePlus, Download, Eye, FileText, Printer, Undo2, Wallet } from 'lucide-react';
+import { AlertTriangle, Calculator, ChevronLeft, CirclePlus, Download, Eye, FileText, Printer, Undo2, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import api from '../../lib/api';
-import { Badge, Button, Card, EmptyState, LoadingSpinner, Modal, Select, Tabs } from '../../components/ui';
-import { useAuthStore } from '../../stores/authStore';
-import { UserRole } from '../../types';
-import { useT } from '../../i18n';
+import { Badge, Button, Card, EmptyState, LoadingSpinner, Modal, PeriodRangeHint, Select, Tabs, calendarPeriodText } from '../../components/ui';
+import { useCan } from '../../stores/authStore';
+import { useUIStore } from '../../stores/uiStore';
+import { useLang, useT } from '../../i18n';
 import { fmtMoney, monthNameOf, StaffRecord, StaffRun, statusVariant } from './staffPayroll.types';
 import { StaffPayrollRecordDetail } from './StaffPayrollRecordDetail';
 import { EntriesTab } from './EntriesTab';
 import { DeductionsTab } from './DeductionsTab';
 import { StaffConfigTab } from './StaffConfigTab';
-import { AttendanceSummarySection, StaffAttRow, GuardAttRow, RunAttendanceSummary } from '../payroll-shared/AttendanceSummarySection';
 import { AddDeductionModal } from '../payroll-shared/AddDeductionModal';
 import { PayrollAuditCard } from '../payroll-shared/PayrollAuditCard';
 import { downloadCsv, downloadReport, printPayslip } from '../payroll-shared/export';
@@ -21,15 +20,19 @@ const YEARS = Array.from({ length: 6 }, (_, i) => now.getFullYear() - 2 + i);
 
 export default function StaffPayrollPage() {
   const t = useT();
-  const { user } = useAuthStore();
+  const lang = useLang();
+  const calendar = useUIStore((s) => s.calendar);
+  const may = useCan();
   const [tab, setTab] = useState('runs');
 
-  // Same role gates as guard payroll (shared finance/head separation).
-  const canCalculate = user?.role === UserRole.SUPER_ADMIN || user?.role === UserRole.FINANCE_OFFICER;
-  const canCheck = canCalculate;
-  const canApprove = user?.role === UserRole.SUPER_ADMIN || user?.role === UserRole.HEAD;
-  const canPay = canCalculate;
-  const canReturn = canCalculate || user?.role === UserRole.HEAD;
+  // Each step has its own right, so different accounts can hold each one.
+  const canCalculate = may('office-payroll.calculate');
+  const canSubmit = may('office-payroll.submit');
+  const canCheck = may('office-payroll.check');
+  const canApprove = may('office-payroll.approve');
+  const canPay = may('office-payroll.pay');
+  const canReturn = may('office-payroll.return');
+  const canExport = may('office-payroll.export');
 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -40,7 +43,7 @@ export default function StaffPayrollPage() {
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [calculating, setCalculating] = useState(false);
 
-  const [detail, setDetail] = useState<{ run: StaffRun; records: StaffRecord[]; attendance?: RunAttendanceSummary } | null>(null);
+  const [detail, setDetail] = useState<{ run: StaffRun; records: StaffRecord[] } | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [record, setRecord] = useState<StaffRecord | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,8 +56,6 @@ export default function StaffPayrollPage() {
     label?: string;
   } | null>(null);
   const [payslipModalOpen, setPayslipModalOpen] = useState(false);
-  // Attendance summary stays collapsed until explicitly opened.
-  const [showAttendance, setShowAttendance] = useState(false);
   const [payslipRecordId, setPayslipRecordId] = useState<string | null>(null);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
 
@@ -112,7 +113,6 @@ export default function StaffPayrollPage() {
 
   const loadDetail = useCallback(async (runId: string) => {
     setDetailLoading(true);
-    setShowAttendance(false);
     try {
       const res = await api.get(`/staff-payroll/runs/${runId}`);
       setDetail(res.data.data);
@@ -166,12 +166,12 @@ export default function StaffPayrollPage() {
   };
 
   const run = detail?.run;
-  const canInputDeductions = canCalculate;
+  const canInputDeductions = may('payroll.deduction');
 
   /** "2026-11" → "November 2026" — month names instead of raw period keys. */
   const monthLabelOf = (periodKey?: string) => {
     const [y, m] = (periodKey || '').split('-').map(Number);
-    return y && m ? `${monthNameOf(m)} ${y}` : periodKey || '';
+    return y && m ? calendarPeriodText(y, m, calendar, lang, monthNameOf(m)) : periodKey || '';
   };
 
   /** Audit-ready payroll register: one row per employee with all money lines. */
@@ -257,23 +257,6 @@ export default function StaffPayrollPage() {
     });
   };
 
-  const attNameOf = useCallback(
-    (employeeId: string) => {
-      const rec = detail?.records.find((r) => r.employeeId?.toString() === employeeId);
-      return rec ? `${rec.snapshot.fullName} (${rec.snapshot.employeeCode})` : employeeId;
-    },
-    [detail]
-  );
-
-  const openAttendanceDeduction = (row: StaffAttRow | GuardAttRow) => {
-    setDedModal({
-      employeeId: row.employeeId,
-      name: attNameOf(row.employeeId),
-      amount: row.suggestedAmount,
-      label: row.suggestedAmount != null ? t('attBasedDeduction') : '',
-    });
-  };
-
   return (
     <div className="p-6 space-y-5">
       {detail ? (
@@ -334,6 +317,7 @@ export default function StaffPayrollPage() {
               )}
               <div className="flex-1" />
             </div>
+            <PeriodRangeHint year={year} month={month} className="mt-2 block text-xs text-muted" />
           </Card>
 
           {loading ? <LoadingSpinner text={t('loading')} /> : runs.length === 0 ? (
@@ -387,7 +371,7 @@ export default function StaffPayrollPage() {
                 <h2 className="text-lg font-semibold text-ink">{t('spRuns')} · {monthLabelOf(run.periodKey)}</h2>
                 <Badge variant={statusVariant(run.status)}>{run.status}</Badge>
                 <div className="flex-1" />
-                {run.status === 'CALCULATED' && canCalculate && (
+                {run.status === 'CALCULATED' && canSubmit && (
                   <Button size="sm" disabled={busy} onClick={() => runAction(run._id, 'submit')}>{t('gpSubmit')}</Button>
                 )}
                 {run.status === 'SUBMITTED' && canCheck && (
@@ -407,7 +391,7 @@ export default function StaffPayrollPage() {
                 {['DRAFT', 'CALCULATED', 'RETURNED'].includes(run.status) && canCalculate && (
                   <Button variant="secondary" size="sm" disabled={busy} onClick={() => runAction(run._id, 'recalculate')}>{t('gpRecalculate')}</Button>
                 )}
-                <div className="relative inline-block text-left">
+                {canExport && <div className="relative inline-block text-left">
                   <Button
                     variant="secondary"
                     size="sm"
@@ -447,7 +431,7 @@ export default function StaffPayrollPage() {
                       </div>
                     </div>
                   )}
-                </div>
+                </div>}
               </div>
 
               {/* Totals */}
@@ -501,32 +485,7 @@ export default function StaffPayrollPage() {
                 </Card>
               )}
 
-              {/* Attendance summary — collapsed until opened via the toggle button */}
-              {detail.attendance && (
-                <div>
-                  <button
-                    onClick={() => setShowAttendance((v) => !v)}
-                    className="w-full flex items-center justify-between gap-2 px-4 py-3 rounded-xl border border-line bg-surface text-sm font-medium text-muted hover:text-ink hover:bg-subtle transition-colors"
-                  >
-                    <span className="flex items-center gap-2">
-                      {showAttendance ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                      {showAttendance ? 'Hide attendance summary' : 'Show attendance summary'}
-                    </span>
-                    <span className="text-xs text-subtext">{detail.attendance.rows?.length ?? 0} rows</span>
-                  </button>
-                  {showAttendance && (
-                    <div className="mt-3">
-                      <AttendanceSummarySection
-                        kind="STAFF"
-                        rows={detail.attendance.rows}
-                        daysInMonth={detail.attendance.daysInMonth}
-                        nameOf={attNameOf}
-                        onAddDeduction={openAttendanceDeduction}
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
+              {/* Staff payroll is contract-driven — no attendance step. */}
 
               {/* Audit trail — lifecycle events for this run */}
               <PayrollAuditCard runId={run._id} />

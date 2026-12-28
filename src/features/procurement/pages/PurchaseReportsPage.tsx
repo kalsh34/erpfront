@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../../../lib/api';
 import { downloadCsv } from '../../payroll-shared/export';
 import { useP } from '../i18n';
+import { DateInput, DateText } from '../../../components/ui';
 import {
   BarChart3,
   Download,
@@ -231,22 +232,16 @@ export const PurchaseReportsPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <Calendar className="w-4 h-4 text-slate-400" />
           <span className="text-xs font-semibold text-slate-600 dark:text-navy-300">{t('From:')}</span>
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            className="px-2 py-1 text-xs border border-slate-200 dark:border-navy-600 rounded bg-white dark:bg-navy-900 text-slate-800 dark:text-white"
-          />
+          <div className="w-60">
+            <DateInput value={startDate} onChange={setStartDate} />
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold text-slate-600 dark:text-navy-300">{t('To:')}</span>
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className="px-2 py-1 text-xs border border-slate-200 dark:border-navy-600 rounded bg-white dark:bg-navy-900 text-slate-800 dark:text-white"
-          />
+          <div className="w-60">
+            <DateInput value={endDate} onChange={setEndDate} />
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -316,7 +311,7 @@ export const PurchaseReportsPage: React.FC = () => {
                     {poSummary.map((r, i) => (
                       <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-navy-800/50">
                         <td className="px-6 py-4 font-mono font-bold text-indigo-600">{r.poNumber}</td>
-                        <td className="px-6 py-4 text-xs text-slate-500">{new Date(r.orderDate).toLocaleDateString()}</td>
+                        <td className="px-6 py-4 text-xs text-slate-500"><DateText value={r.orderDate} /></td>
                         <td className="px-6 py-4 font-medium text-slate-800 dark:text-navy-200">{r.supplier}</td>
                         <td className="px-6 py-4 text-xs text-slate-600 dark:text-navy-300">{r.buyer}</td>
                         <td className="px-6 py-4 text-xs text-slate-600 dark:text-navy-300">{r.department}</td>
@@ -393,7 +388,7 @@ export const PurchaseReportsPage: React.FC = () => {
                         <td className="px-6 py-4 font-semibold text-slate-800 dark:text-white">{r.productName}</td>
                         <td className="px-6 py-4 text-slate-600 dark:text-navy-300">{r.supplierName}</td>
                         <td className="px-6 py-4 font-mono text-xs text-indigo-600">{r.poNumber}</td>
-                        <td className="px-6 py-4 text-xs text-slate-500">{new Date(r.orderDate).toLocaleDateString()}</td>
+                        <td className="px-6 py-4 text-xs text-slate-500"><DateText value={r.orderDate} /></td>
                         <td className="px-6 py-4 text-right font-medium text-slate-700 dark:text-navy-200">{r.quantity}</td>
                         <td className="px-6 py-4 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
                           {r.unitPrice?.toLocaleString()} {r.currency}
@@ -433,9 +428,9 @@ export const PurchaseReportsPage: React.FC = () => {
                       <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-navy-800/50">
                         <td className="px-6 py-4 font-mono font-bold text-indigo-600">{r.poNumber}</td>
                         <td className="px-6 py-4 font-medium text-slate-800 dark:text-navy-200">{r.supplier}</td>
-                        <td className="px-6 py-4 text-xs text-slate-500">{new Date(r.orderDate).toLocaleDateString()}</td>
+                        <td className="px-6 py-4 text-xs text-slate-500"><DateText value={r.orderDate} /></td>
                         <td className="px-6 py-4 text-xs text-slate-500">
-                          {r.expectedDate ? new Date(r.expectedDate).toLocaleDateString() : 'N/A'}
+                          {r.expectedDate ? <DateText value={r.expectedDate} /> : 'N/A'}
                         </td>
                         <td className="px-6 py-4 text-right font-medium">{r.orderedQuantity}</td>
                         <td className="px-6 py-4 text-right text-teal-600 font-semibold">{r.receivedQuantity}</td>

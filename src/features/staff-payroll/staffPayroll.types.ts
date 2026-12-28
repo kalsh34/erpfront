@@ -16,7 +16,7 @@ export interface StaffProblem {
   employeeId: string;
   employeeCode: string;
   employeeName: string;
-  code: 'NO_ACTIVE_CONTRACT' | 'MULTIPLE_ACTIVE_CONTRACTS';
+  code: 'NO_ACTIVE_CONTRACT' | 'MULTIPLE_ACTIVE_CONTRACTS' | 'LEFT_DURING_MONTH';
   message: string;
 }
 

@@ -1,10 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
 import api from '../../lib/api';
-import { useAuthStore } from '../../stores/authStore';
-import { UserRole, StaffAttendanceStatus } from '../../types';
-import { Button, Card, LoadingSpinner, Modal } from '../../components/ui';
+import { useCan } from '../../stores/authStore';
+import { StaffAttendanceStatus } from '../../types';
+import { Button, Card, LoadingSpinner, Modal, PeriodRangeHint, calendarDateText, calendarPeriodText } from '../../components/ui';
 import { InfoTooltip } from '../../components/ui/Tooltip';
 import { useT, useLang, getMonthNames } from '../../i18n';
+import { useUIStore } from '../../stores/uiStore';
+import { gregorianToEthiopian } from '../../lib/ethiopianDate';
+import { ymd } from '../../lib/dates';
 import { fullName } from '../../lib/personName';
 import type { DictKey } from '../../i18n';
 
@@ -79,9 +82,9 @@ const EMPLOYEE_STATUS_STYLE: Record<string, string> = {
 };
 
 export default function StaffAttendancePage() {
-  const { user } = useAuthStore();
   const t = useT();
   const lang = useLang();
+  const calendar = useUIStore((s) => s.calendar);
   const monthNames = getMonthNames(lang);
   const [year, setYear] = useState(new Date().getFullYear());
   const [month, setMonth] = useState(new Date().getMonth() + 1);
@@ -98,9 +101,7 @@ export default function StaffAttendancePage() {
   const [bulkDay, setBulkDay] = useState<number | null>(null);
   const [bulkSaving, setBulkSaving] = useState(false);
 
-  const isHR = user?.role === UserRole.HR_ADMIN || user?.role === UserRole.FINANCE_OFFICER;
-  const isAdmin = user?.role === UserRole.SUPER_ADMIN;
-  const canManage = isHR || isAdmin;
+  const canManage = useCan()('staff-attendance.manage');
 
   const statusLabel = (status: StaffAttendanceStatus) => STATUS_MAP.get(status)?.titleKey
     ? t(STATUS_MAP.get(status)!.titleKey)
@@ -171,7 +172,7 @@ export default function StaffAttendancePage() {
     const today = new Date();
     const isCurrentMonth = today.getFullYear() === year && (today.getMonth() + 1) === month;
     const targetDay = isCurrentMonth ? today.getDate() : 1;
-    if (!confirm(t('markAllConfirmDate', { status: statusLabel(status), day: targetDay, date: `${monthNames[month - 1]} ${targetDay}` }))) return;
+    if (!confirm(t('markAllConfirmDate', { status: statusLabel(status), day: targetDay, date: calendarDateText(ymd(year, month, targetDay), calendar, lang) }))) return;
     setSaving(true);
     try {
       await api.post('/staff-attendance/bulk', { year, month, dayOfMonth: targetDay, status });
@@ -223,8 +224,9 @@ export default function StaffAttendancePage() {
     const win = window.open('', '_blank');
     if (!win) return;
     const title = view === 'grid' ? 'Staff Attendance' : 'Staff Attendance Summary';
+    const periodPrint = calendarPeriodText(year, month, calendar, lang, monthNames[month-1]);
     win.document.write(`
-      <html><head><title>${title} - ${monthNames[month-1]} ${year}</title>
+      <html><head><title>${title} - ${periodPrint}</title>
       <style>
         body { font-family: Arial, sans-serif; padding: 20px; }
         h1 { font-size: 18px; margin-bottom: 4px; }
@@ -249,7 +251,7 @@ export default function StaffAttendancePage() {
         @media print { .no-print { display: none; } }
       </style></head><body>
       <h1>Vital Security PLC — ${t('navStaffAttendance')}</h1>
-      <h2>${monthNames[month-1]} ${year}</h2>
+      <h2>${periodPrint}</h2>
       ${printContent.innerHTML}
       </body></html>
     `);
@@ -279,7 +281,10 @@ export default function StaffAttendancePage() {
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="sm" onClick={prevMonth}>&larr; {t('previous')}</Button>
           <div className="flex items-center gap-2">
-            <h2 className="text-lg font-semibold text-ink">{monthNames[month - 1]} {year}</h2>
+            <div className="flex flex-col">
+              <h2 className="text-lg font-semibold text-ink">{monthNames[month - 1]} {year}</h2>
+              <PeriodRangeHint year={year} month={month} />
+            </div>
             <InfoTooltip content={view === 'grid' ? t('markDailyStatus') : t('payableDaysSummary')} />
           </div>
           <Button variant="ghost" size="sm" onClick={nextMonth}>{t('next')} &rarr;</Button>
@@ -395,6 +400,7 @@ export default function StaffAttendancePage() {
                     const dayOfWeek = new Date(year, month - 1, dayNum).getDay();
                     const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
                     const isSelected = bulkDay === dayNum;
+                    const eth = calendar === 'ethiopian' ? gregorianToEthiopian(ymd(year, month, dayNum)) : null;
                     return (
                       <th
                         key={i}
@@ -402,12 +408,15 @@ export default function StaffAttendancePage() {
                         className={`px-2 py-2 border border-line text-center font-medium min-w-[36px] text-ink ${
                           isWeekend ? 'bg-canvas' : ''
                         } ${isSelected ? 'bg-primary-500/20 ring-2 ring-primary-400 ring-inset' : canManage ? 'cursor-pointer hover:bg-primary-500/10' : ''}`}
-                        title={canManage ? t('clickDayHint') : ''}
+                        title={calendarDateText(ymd(year, month, dayNum), calendar, lang)}
                       >
                         {dayNum}
                         <div className={`text-[10px] font-normal ${isSelected ? 'text-primary-600 dark:text-primary-400' : 'text-subtext'}`}>
                           {WEEKDAY_SHORT[dayOfWeek]}
                         </div>
+                        {eth && (
+                          <div className="text-[9px] font-normal text-subtext">{eth.day}</div>
+                        )}
                       </th>
                     );
                   })}

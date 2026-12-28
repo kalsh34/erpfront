@@ -1,6 +1,5 @@
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { useEffect, useState } from 'react';
-import api from '../lib/api';
+import { useState } from 'react';
 import { useAuthStore, can } from '../stores/authStore';
 import { UserRole } from '../types';
 import { ThemeToggle, LanguageToggle } from './ThemeToggle';
@@ -47,9 +46,6 @@ const ProcurementIcon = () => (
 const InventoryIcon = () => (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
 );
-const FleetIcon = () => (
-  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7h8m-8 4h4m-6 4h8M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" /></svg>
-);
 const ProjectsIcon = () => (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" /></svg>
 );
@@ -64,7 +60,7 @@ const lockedModules = [
   { label: 'Sales & CRM', icon: <SalesIcon /> },
   { label: 'Procurement', icon: <ProcurementIcon /> },
   { label: 'Inventory', icon: <InventoryIcon /> },
-  { label: 'Fleet', icon: <FleetIcon /> },
+  // Fleet is an independent module — not a locked Operations item.
   { label: 'Projects', icon: <ProjectsIcon /> },
   { label: 'Documents', icon: <DocsIcon /> },
 ];
@@ -87,7 +83,7 @@ function getNavItems(opsAlerts: number, perms?: string[]): NavItem[] {
       children: [
         { path: '/employees', label: 'Employees' },
         { path: '/departments', label: 'Departments & Positions' },
-        { path: '/staff-attendance', label: 'Staff Attendance' },
+        // Staff Attendance is removed from HR for now.
       ],
     },
     { path: '/sites', label: 'Sites', icon: <SitesIcon /> },
@@ -135,31 +131,15 @@ export default function Sidebar() {
   const [hrOpen, setHrOpen] = useState(false);
   const [opsOpen, setOpsOpen] = useState(false);
 
-  // Live count of unacknowledged guard SOS alerts on the Operations badge.
-  const [opsAlerts, setOpsAlerts] = useState(0);
-  const canSeeSos = can(user?.permissions, 'sos.read');
-  useEffect(() => {
-    if (!canSeeSos) return;
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const res = await api.get('/sos/summary');
-        if (!cancelled) setOpsAlerts(res.data.data.open || 0);
-      } catch {
-        // Badge is best-effort; the SOS page remains the source of truth.
-      }
-    };
-    load();
-    const interval = setInterval(load, 30_000);
-    return () => { cancelled = true; clearInterval(interval); };
-  }, [canSeeSos]);
+  // SOS alert badge is commented out for now.
+  const [opsAlerts] = useState(0);
 
   if (!user) return null;
 
   const isGuard = user.role === UserRole.GUARD;
   const navItems = isGuard ? getGuardNavItems() : getNavItems(opsAlerts, user?.permissions);
   const isPayrollActive = location.pathname.startsWith('/guard-payroll') || location.pathname.startsWith('/staff-payroll');
-  const isHrActive = location.pathname.startsWith('/employees') || location.pathname.startsWith('/staff-attendance') || location.pathname.startsWith('/departments');
+  const isHrActive = location.pathname.startsWith('/employees') || location.pathname.startsWith('/departments');
   const isOpsActive = location.pathname.startsWith('/rotations') || location.pathname.startsWith('/attendance') || location.pathname === '/guards';
 
   return (

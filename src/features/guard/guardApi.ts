@@ -1,4 +1,6 @@
 import api from '../../lib/api';
+import { useUIStore } from '../../stores/uiStore';
+import { formatEthiopianDate } from '../../lib/ethiopianDate';
 
 export interface GuardSiteRef {
   _id: string;
@@ -70,7 +72,11 @@ export function errorMessage(err: any, fallback: string): string {
 export const fmtTime = (iso?: string) =>
   iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
 
-export const fmtDate = (iso?: string) =>
-  iso ? new Date(iso).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) : '—';
+export const fmtDate = (iso?: string) => {
+  if (!iso) return '—';
+  const { calendar, language } = useUIStore.getState();
+  if (calendar === 'ethiopian') return formatEthiopianDate(iso, language);
+  return new Date(iso).toLocaleDateString(language === 'am' ? 'am-ET' : [], { weekday: 'short', day: 'numeric', month: 'short' });
+};
 
 export const fmtHours = (h?: number) => (typeof h === 'number' ? `${h.toFixed(2)}h` : '—');

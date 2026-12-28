@@ -20,7 +20,7 @@ interface FormFieldProps extends InputHTMLAttributes<HTMLInputElement> {
 export function FormField({ label, error, hint, icon, className = '', required, children, ...props }: FormFieldProps) {
   return (
     <div className="w-full">
-      {label && <label className={`v-label ${required ? 'v-label--required' : ''}`}>{label}</label>}
+      {label && <label htmlFor={props.id} className={`v-label ${required ? 'v-label--required' : ''}`}>{label}</label>}
       {children ? (
         <div className="relative">{children}</div>
       ) : (

@@ -1,21 +1,26 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CalendarDays, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Info, Printer, X } from 'lucide-react';
+import { AlertTriangle, CalendarDays, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Info, Lock, Printer, X } from 'lucide-react';
 import api from '../../lib/api';
-import { useAuthStore } from '../../stores/authStore';
-import { UserRole } from '../../types';
+import { useCan } from '../../stores/authStore';
 import { Badge, Button, Card, EmptyState, FormField, LoadingSpinner, Modal, Select, Tabs } from '../../components/ui';
 import { InfoTooltip } from '../../components/ui/Tooltip';
-import { formatDisplayDate, todayYmd, toYmd } from '../../lib/dates';
+import { todayYmd, toYmd } from '../../lib/dates';
 import { fullName } from '../../lib/personName';
-import { useT } from '../../i18n';
+import { useLang, useT } from '../../i18n';
+import { useUIStore } from '../../stores/uiStore';
+import { DateInput, PeriodRangeHint, calendarDateText, calendarPeriodText } from '../../components/ui';
 import { MonthlyHoursReportModal } from './MonthlyHoursReportModal';
 
 interface SiteOption { _id: string; siteName: string; siteCode?: string }
+
+/** The submitted payroll that pays this guard, so their hours are read-only. */
+interface PayrollLock { siteId: string | null; siteName: string; status: string }
 
 interface RosterRow {
   guard: { _id: string; employeeCode: string; firstName: string; middleName?: string; lastName: string; status: string };
   assignment: { _id: string; role: string; isPrimary: boolean; effectiveFrom: string; rate: number };
   attendable: boolean;
+  payrollLock?: PayrollLock | null;
   record: { _id: string; hoursWorked: number; notes?: string } | null;
   otherSiteHours: number;
   otherSiteDetail: { siteName: string; hours: number }[];
@@ -64,6 +69,7 @@ interface MonthlySheetRow {
   site: { _id: string; siteName: string; siteCode: string };
   sheet: { _id: string; normalHours: number; sundayHours: number; otHours: number; notes: string } | null;
   daily: { totalHours: number; normalHours: number } | null;
+  payrollLock?: PayrollLock | null;
   warnings: string[];
 }
 
@@ -109,16 +115,20 @@ const HOURS_SECTIONS = [
 ];
 
 export default function GuardAttendancePage() {
-  const { user } = useAuthStore();
+  const may = useCan();
   const [guardSearch, setGuardSearch] = useState('');
   const [primaryFilter, setPrimaryFilter] = useState('');
   const [additionalFilter, setAdditionalFilter] = useState('');
   const [attendanceStatus, setAttendanceStatus] = useState('');
   const t = useT();
+  const lang = useLang();
+  const calendar = useUIStore((s) => s.calendar);
   const [tab, setTab] = useState<'daily' | 'monthly' | 'hours'>('daily');
 
-  const canManage = user?.role === UserRole.SUPER_ADMIN || user?.role === UserRole.HR_ADMIN || user?.role === UserRole.OPERATIONS;
-  const canFuture = user?.role === UserRole.SUPER_ADMIN || user?.role === UserRole.HR_ADMIN;
+  const canManage = may('guard-attendance.manage');
+  const canVoid = may('guard-attendance.void');
+  const canMonthly = may('guard-attendance.monthly');
+  const canFuture = may('guard-attendance.future');
 
   const [sites, setSites] = useState<SiteOption[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -161,7 +171,8 @@ export default function GuardAttendancePage() {
   const [expandSeq, setExpandSeq] = useState<string[]>([]);
 
   // Guard-payroll lock for the viewed month (replaces the removed "periods" API).
-  const [periodLock, setPeriodLock] = useState<{ locked: boolean; runStatus: string | null } | null>(null);
+  // `locked` = the whole month; otherwise only the guards of `lockedSites` are locked.
+  const [periodLock, setPeriodLock] = useState<{ locked: boolean; lockedSites: { siteId: string; siteName: string; status: string }[] } | null>(null);
 
   const errMsg = (e: any, fallback: string) => e?.response?.data?.message || e?.message || fallback;
   const rowKey = (guardId: string, sId: string) => `${guardId}:${sId}`;
@@ -170,10 +181,10 @@ export default function GuardAttendancePage() {
   useEffect(() => {
     const pk = tab === 'daily' ? date.slice(0, 7) : `${year}-${String(month).padStart(2, '0')}`;
     api.get('/guard-payroll/attendance-lock', { params: { periodKey: pk } })
-      .then((res) => setPeriodLock({ locked: !!res.data.data?.locked, runStatus: res.data.data?.runStatus || null }))
+      .then((res) => setPeriodLock({ locked: !!res.data.data?.locked, lockedSites: res.data.data?.lockedSites || [] }))
       .catch(() => setPeriodLock(null));
   }, [year, month, date, tab]);
-  const periodLabel = `${monthName(month)} ${year}`;
+  const periodLabel = calendarPeriodText(year, month, calendar, lang, monthName(month));
   const dayPeriodLabel = (dateStr: string) => `${monthName(Number(dateStr.slice(5, 7)))} ${dateStr.slice(0, 4)}`;
 
   // ── Loaders ──────────────────────────────────────────────────────
@@ -326,7 +337,7 @@ export default function GuardAttendancePage() {
     const entries: { guardId: string; hoursWorked: number }[] = [];
     for (const row of roster.rows) {
       const draft = drafts[row.guard._id];
-      if (!draft || draft.hours === '') continue;
+      if (!draft || draft.hours === '' || rowLocked(row)) continue;
       const msg = validateDraft(row.guard._id, draft.hours, roster);
       if (msg) { errors[row.guard._id] = msg; continue; }
       entries.push({ guardId: row.guard._id, hoursWorked: Number(draft.hours) });
@@ -353,7 +364,7 @@ export default function GuardAttendancePage() {
         });
         setError(t('attendanceSavedWithRejected', { saved: String(savedCount), rejected: String(failed.length), detail: names.join(' | ') }));
       } else {
-        setNotice(t('attendanceSavedDaily', { count: String(savedCount), date: formatDisplayDate(date) }));
+        setNotice(t('attendanceSavedDaily', { count: String(savedCount), date: calendarDateText(date, calendar, lang) }));
       }
       await loadDay();
     } catch (e) {
@@ -451,9 +462,9 @@ export default function GuardAttendancePage() {
         });
         setError(t('attendanceSavedWithRejected', { saved: String(savedCount), rejected: String(failed.length), detail: names.join(' | ') }));
       } else {
-        setNotice(t('attendanceSavedMonthly', { count: String(savedCount), period: `${monthName(month)} ${year}` }));
+        setNotice(t('attendanceSavedMonthly', { count: String(savedCount), period: periodLabel }));
       }
-      const feedback = failed.length > 0 ? null : t('attendanceSavedMonthly', { count: String(savedCount), period: `${monthName(month)} ${year}` });
+      const feedback = failed.length > 0 ? null : t('attendanceSavedMonthly', { count: String(savedCount), period: periodLabel });
       const saveError = failed.length > 0 ? t('attendanceSavedWithRejected', { saved: String(savedCount), rejected: String(failed.length), detail: failed.map(f => f.message).join(' | ') }) : null;
       await loadSheet();
       setNotice(feedback);
@@ -493,8 +504,35 @@ export default function GuardAttendancePage() {
     return { present, hours: Math.round(hours * 100) / 100, records };
   }, [roster, drafts]);
 
-  const locked = roster ? !roster.editable : false;
-  const sheetLocked = !!periodLock?.locked;
+  /** Hours follow the payroll that pays the guard, so the lock is per row and not per month. */
+  const rowLocked = (row: { payrollLock?: PayrollLock | null }) =>
+    row.payrollLock === undefined ? !!periodLock?.locked : !!row.payrollLock;
+  const lockSummary = (rows: { payrollLock?: PayrollLock | null }[]) => {
+    const lockedRows = rows.filter(rowLocked);
+    const names = [...new Set(lockedRows.map((r) => r.payrollLock?.siteName).filter(Boolean))] as string[];
+    return {
+      count: lockedRows.length,
+      total: rows.length,
+      all: rows.length > 0 ? lockedRows.length === rows.length : !!periodLock?.locked,
+      sites: names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : ''),
+    };
+  };
+  const dayLock = lockSummary(roster?.rows ?? []);
+  const locked = roster ? !roster.editable || dayLock.all : false;
+  const sheetLock = lockSummary((sheet?.rows ?? []).filter((r) => !siteFilter || r.site._id === siteFilter));
+  const sheetLocked = sheetLock.all;
+  const totalsLocked = !!periodLock?.locked || (!!siteFilter && !!periodLock?.lockedSites.some((s) => s.siteId === siteFilter));
+  const lockBadge = (all: boolean, some: boolean, open: 'info' | 'success' = 'info') => (
+    <Badge variant={all ? 'danger' : some ? 'warning' : open}>{all ? 'LOCKED' : some ? 'PARTLY LOCKED' : 'OPEN'}</Badge>
+  );
+  const rowLockMark = (row: { payrollLock?: PayrollLock | null }) => rowLocked(row) && (
+    <span
+      className="inline-flex items-center gap-1 text-[10px] font-semibold text-danger"
+      title={t('attendanceRowLockedHint', { site: row.payrollLock?.siteName || '—', status: row.payrollLock?.status || '' })}
+    >
+      <Lock size={11} /> {t('attendanceRowLocked')}
+    </span>
+  );
 
   const visibleSheetRows = useMemo(() => {
     if (!sheet) return [];
@@ -611,6 +649,7 @@ export default function GuardAttendancePage() {
   /** This guard's rows paired with the row each would copy from. */
   const copyablePairs = (group: GuardGroup) =>
     group.sites.flatMap((row) => {
+      if (rowLocked(row)) return [];
       const source = copySourceFor(group, row);
       return source ? [{ row, source }] : [];
     });
@@ -706,13 +745,12 @@ export default function GuardAttendancePage() {
                   ))}
                 </Select>
               </div>
-              <div className="w-44">
-                <FormField
+              <div className="w-72">
+                <DateInput
                   label={t('attendanceDate')}
-                  type="date"
                   value={date}
                   max={canFuture ? undefined : todayYmd()}
-                  onChange={(e) => setDate(e.target.value)}
+                  onChange={(v) => setDate(v)}
                 />
               </div>
               <div className="flex gap-2">
@@ -728,8 +766,8 @@ export default function GuardAttendancePage() {
             </div>
             {roster && (
               <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
-                <Badge variant={periodLock?.locked ? 'danger' : 'success'}>
-                  {t('attendancePayrollPeriodLabel', { period: dayPeriodLabel(roster.date), status: periodLock?.locked ? 'LOCKED' : 'OPEN' })}
+                <Badge variant={locked ? 'danger' : dayLock.count > 0 ? 'warning' : 'success'}>
+                  {t('attendancePayrollPeriodLabel', { period: dayPeriodLabel(roster.date), status: locked ? 'LOCKED' : dayLock.count > 0 ? 'PARTLY LOCKED' : 'OPEN' })}
                 </Badge>
                 <span>{t('attendanceDailyLimits', { expected: String(roster.config.expectedDailyHours), max: String(roster.config.maxDailyHours) })}</span>
                 {roster.futureDate && <Badge variant="warning">{t('attendanceFutureDate')}</Badge>}
@@ -740,6 +778,11 @@ export default function GuardAttendancePage() {
           {locked && roster && (
             <div className="rounded-lg border border-danger-line bg-danger-subtle px-4 py-3 text-sm text-danger">
               {t('attendancePeriodLockedDaily', { period: dayPeriodLabel(roster.date) })}
+            </div>
+          )}
+          {!locked && dayLock.count > 0 && roster && (
+            <div className="rounded-lg border border-warning-line bg-warning-subtle px-4 py-3 text-sm text-ink">
+              {t('attendanceSomeLocked', { count: String(dayLock.count), total: String(dayLock.total), period: dayPeriodLabel(roster.date), sites: dayLock.sites })}
             </div>
           )}
 
@@ -782,6 +825,7 @@ export default function GuardAttendancePage() {
                             <span className="font-semibold text-ink">{fullName(row.guard)}</span>
                             <span className="text-xs text-subtext font-mono">{row.guard.employeeCode}</span>
                             {row.assignment.isPrimary && <Badge variant="info">{t('attendancePrimary')}</Badge>}
+                            {rowLockMark(row)}
                           </div>
                           {!row.attendable && (
                             <span className="text-xs text-danger">{t('attendanceNotAttendable', { status: row.guard.status })}</span>
@@ -811,7 +855,7 @@ export default function GuardAttendancePage() {
                               type="number"
                               min={0}
                               step="0.25"
-                              disabled={locked || !canManage || !row.attendable}
+                              disabled={locked || rowLocked(row) || !canManage || !row.attendable}
                               value={draft.hours}
                               onChange={(e) => setDraft(row.guard._id, { hours: e.target.value })}
                               placeholder="0"
@@ -833,7 +877,7 @@ export default function GuardAttendancePage() {
                                 <Badge variant="success">
                                   {row.record.hoursWorked}h
                                 </Badge>
-                                {canManage && !locked && (
+                                {canVoid && !locked && !rowLocked(row) && (
                                   <button
                                     onClick={() => setVoidTarget({ recordId: row.record!._id, guardName: fullName(row.guard), hours: row.record!.hoursWorked })}
                                     className="text-xs text-danger hover:underline"
@@ -854,9 +898,9 @@ export default function GuardAttendancePage() {
             </Card>
           )}
 
-          {!loading && roster && roster.rows.length > 0 && (
+          {!loading && roster && roster.rows.length > 0 && canManage && (
             <div className="flex justify-end" data-tour="att-save-daily">
-              <Button onClick={saveDay} disabled={saving || locked || !canManage || !dirty}>
+              <Button onClick={saveDay} disabled={saving || locked || !dirty}>
                 {saving ? t('attendanceSaving') : t('attendanceSaveAttendance')}
               </Button>
             </div>
@@ -871,7 +915,10 @@ export default function GuardAttendancePage() {
             <div className="flex flex-wrap items-center gap-4">
               <div className="flex items-center gap-2">
                 <Button variant="secondary" size="sm" onClick={() => shiftMonth(-1)}><ChevronLeft size={16} /></Button>
-                <span className="min-w-[150px] text-center text-sm font-semibold text-ink">{monthName(month)} {year}</span>
+                <div className="flex min-w-[150px] flex-col items-center">
+                  <span className="text-center text-sm font-semibold text-ink">{monthName(month)} {year}</span>
+                  <PeriodRangeHint year={year} month={month} />
+                </div>
                 <Button variant="secondary" size="sm" onClick={() => shiftMonth(1)}><ChevronRight size={16} /></Button>
               </div>
               <div className="w-56">
@@ -933,7 +980,7 @@ export default function GuardAttendancePage() {
               {sheet && (
                 <div className="ml-auto flex items-center gap-4 text-sm text-muted">
                   <span><b className="text-ink">{savedSheetsShown}</b> {t('attendanceSheetsSaved')}</span>
-                  <Badge variant={periodLock?.locked ? 'danger' : 'info'}>{periodLock?.locked ? 'LOCKED' : 'OPEN'}</Badge>
+                  {lockBadge(sheetLocked, sheetLock.count > 0)}
                 </div>
               )}
             </div>
@@ -949,6 +996,11 @@ export default function GuardAttendancePage() {
           {sheetLocked && sheet && (
             <div className="rounded-lg border border-danger-line bg-danger-subtle px-4 py-3 text-sm text-danger">
               {t('attendancePeriodLockedMonthly', { period: periodLabel })}
+            </div>
+          )}
+          {!sheetLocked && sheetLock.count > 0 && sheet && (
+            <div className="rounded-lg border border-warning-line bg-warning-subtle px-4 py-3 text-sm text-ink">
+              {t('attendanceSomeLocked', { count: String(sheetLock.count), total: String(sheetLock.total), period: periodLabel, sites: sheetLock.sites })}
             </div>
           )}
 
@@ -996,6 +1048,7 @@ export default function GuardAttendancePage() {
                             <span className="font-semibold text-ink">{fullName(row.guard)}</span>
                             <span className="text-xs text-subtext font-mono">{row.guard.employeeCode}</span>
                             {row.assignment.isPrimary && <Badge variant="info">{t('attendancePrimary')}</Badge>}
+                            {rowLockMark(row)}
                           </div>
                           {rowErr && <span className="text-xs text-danger">{rowErr}</span>}
                         </td>
@@ -1014,7 +1067,7 @@ export default function GuardAttendancePage() {
                                 type="number"
                                 min={0}
                                 step="0.25"
-                                disabled={sheetLocked || !canManage || extraSiteLock}
+                                disabled={rowLocked(row) || !canMonthly || extraSiteLock}
                                 title={extraSiteLock ? t('attendanceOtOnlyHint') : undefined}
                                 value={extraSiteLock ? '' : draft[section.key]}
                                 onChange={(e) => setSheetDraft(key, { [section.key]: e.target.value })}
@@ -1037,7 +1090,7 @@ export default function GuardAttendancePage() {
                         <td className="px-4 py-3">
                           <input
                             type="text"
-                            disabled={sheetLocked || !canManage}
+                            disabled={rowLocked(row) || !canMonthly}
                             value={draft.notes}
                             onChange={(e) => setSheetDraft(key, { notes: e.target.value })}
                             className="v-input text-xs disabled:opacity-50"
@@ -1049,7 +1102,7 @@ export default function GuardAttendancePage() {
                   {visibleSheetRows.length === 0 && (
                     <tr>
                                               <td colSpan={8} className="px-4 py-10 text-center text-subtext">
-                        {t('attendanceNoSheetsForPeriod', { period: `${monthName(month)} ${year}` })}
+                        {t('attendanceNoSheetsForPeriod', { period: periodLabel })}
                       </td>
                     </tr>
                   )}
@@ -1099,6 +1152,7 @@ export default function GuardAttendancePage() {
                               <span className="font-mono text-xs text-subtext">{group.guard.employeeCode}</span>
                               {group.primary && <Badge variant="info">{t('attendancePrimary')}: {group.primary.site.siteName}</Badge>}
                               {group.hasWarnings && <AlertTriangle size={14} className="text-warning" />}
+                              {rowLockMark(group.sites.find(rowLocked) || { payrollLock: null })}
                             </div>
                           </td>
                           <td className="px-4 py-3">
@@ -1176,7 +1230,7 @@ export default function GuardAttendancePage() {
                                                   type="number"
                                                   min={0}
                                                   step="0.25"
-                                                  disabled={sheetLocked || !canManage || locked}
+                                                  disabled={rowLocked(row) || !canMonthly || locked}
                                                   title={locked ? t('attendanceOtOnlyHint') : undefined}
                                                   value={locked ? '' : draft[section.key]}
                                                   onChange={(e) => setSheetDraft(key, { [section.key]: e.target.value })}
@@ -1190,7 +1244,7 @@ export default function GuardAttendancePage() {
                                           <td className="px-2 py-1.5">
                                             <input
                                               type="text"
-                                              disabled={sheetLocked || !canManage}
+                                              disabled={rowLocked(row) || !canMonthly}
                                               value={draft.notes}
                                               onChange={(e) => setSheetDraft(key, { notes: e.target.value })}
                                               className="v-input text-xs disabled:opacity-50"
@@ -1206,7 +1260,7 @@ export default function GuardAttendancePage() {
                                 <Button
                                   variant="secondary"
                                   size="sm"
-                                  disabled={!hasPrevious || sheetLocked || !canManage}
+                                  disabled={!hasPrevious || !canMonthly}
                                   onClick={(e) => { e.stopPropagation(); copyPreviousGuard(group); }}
                                 >
                                   {t('attendanceCopyPreviousGuard')}
@@ -1221,7 +1275,7 @@ export default function GuardAttendancePage() {
                   {visibleGuardGroups.length === 0 && (
                     <tr>
                       <td colSpan={5} className="px-4 py-10 text-center text-subtext">
-                        {t('attendanceNoSheetsForPeriod', { period: `${monthName(month)} ${year}` })}
+                        {t('attendanceNoSheetsForPeriod', { period: periodLabel })}
                       </td>
                     </tr>
                   )}
@@ -1245,9 +1299,9 @@ export default function GuardAttendancePage() {
                   {t(changedGuards === 1 ? 'attendanceGuardChanged' : 'attendanceGuardsChanged', { count: String(changedGuards) })}
                 </span>
               )}
-              <Button onClick={saveMonthlySheet} disabled={sheetSaving || sheetLocked || !canManage || !sheetDirty}>
+              {canMonthly && <Button onClick={saveMonthlySheet} disabled={sheetSaving || !sheetDirty}>
                 {sheetSaving ? t('attendanceSaving') : t('attendanceSaveMonthlyHours')}
-              </Button>
+              </Button>}
             </div>
           )}
 
@@ -1281,7 +1335,10 @@ export default function GuardAttendancePage() {
             <div className="flex flex-wrap items-center gap-4">
               <div className="flex items-center gap-2">
                 <Button variant="secondary" size="sm" onClick={() => shiftMonth(-1)}><ChevronLeft size={16} /></Button>
-                <span className="min-w-[150px] text-center text-sm font-semibold text-ink">{monthName(month)} {year}</span>
+                <div className="flex min-w-[150px] flex-col items-center">
+                  <span className="text-center text-sm font-semibold text-ink">{monthName(month)} {year}</span>
+                  <PeriodRangeHint year={year} month={month} />
+                </div>
                 <Button variant="secondary" size="sm" onClick={() => shiftMonth(1)}><ChevronRight size={16} /></Button>
               </div>
               <div className="w-56">
@@ -1295,7 +1352,7 @@ export default function GuardAttendancePage() {
                 <div className="ml-auto flex items-center gap-4 text-sm text-muted">
                   <span><b className="text-ink">{totals.rows.length}</b> {t('attendanceGuards')}</span>
                   <span><b className="text-ink">{totals.grandTotal}</b> {t('attendanceTotalHours')}</span>
-                  <Badge variant={periodLock?.locked ? 'danger' : 'info'}>{periodLock?.locked ? 'LOCKED' : 'OPEN'}</Badge>
+                  {lockBadge(totalsLocked, !siteFilter && !!periodLock?.lockedSites.length)}
                 </div>
               )}
               {readiness && (
@@ -1357,7 +1414,7 @@ export default function GuardAttendancePage() {
                     {totals.rows.length === 0 && (
                       <tr>
                         <td colSpan={5} className="px-4 py-10 text-center text-subtext">
-                          {t('attendanceNoAttendanceForPeriod', { period: `${monthName(month)} ${year}` })}
+                          {t('attendanceNoAttendanceForPeriod', { period: periodLabel })}
                         </td>
                       </tr>
                     )}
@@ -1422,7 +1479,7 @@ export default function GuardAttendancePage() {
             {t('attendanceVoidEntryBody', {
               guard: voidTarget?.guardName || '',
               hours: String(voidTarget?.hours ?? ''),
-              date: roster ? formatDisplayDate(roster.date) : '',
+              date: roster ? calendarDateText(roster.date, calendar, lang) : '',
             })}
           </p>
           <FormField

@@ -7,7 +7,8 @@ import { FormField } from '../../components/ui/FormField';
 import { Select } from '../../components/ui/Select';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
-import { useAuthStore, can } from '../../stores/authStore';
+import { useCalendar } from '../../components/ui/CalendarDate';
+import { useCan } from '../../stores/authStore';
 import { marketing, apiError } from './api';
 import {
   COMPANY_TYPES,
@@ -85,8 +86,8 @@ const toForm = (company: ProformaCompany): CompanyForm => ({
 const blankSite = () => ({ siteName: '', address: '', city: '', region: '', specialRequirements: '' });
 
 export default function CompaniesPage() {
-  const user = useAuthStore((s) => s.user);
-  const canWrite = user ? can(user.permissions, 'service.manage', 'proforma.issue') : false;
+  useCalendar();
+  const canWrite = useCan()('proforma.client');
 
   const [rows, setRows] = useState<ProformaCompany[]>([]);
   const [loading, setLoading] = useState(true);

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../../lib/api';
+import { useCan } from '../../../stores/authStore';
 import {
   FileSignature,
   ShoppingCart,
@@ -16,9 +17,11 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { PurchaseStatusBadge } from '../components/PurchaseStatusBadge';
+import { DateText } from '../../../components/ui';
 import { statusLabel, useP, usePLang } from '../i18n';
 
 export const PurchaseDashboardPage: React.FC = () => {
+  const may = useCan();
   const t = useP();
   const lang = usePLang();
   const navigate = useNavigate();
@@ -82,7 +85,7 @@ export const PurchaseDashboardPage: React.FC = () => {
           >
             <RefreshCw size={16} />
           </button>
-          <button
+          {may('purchase.create') && <><button
             onClick={() => navigate('/purchase/rfqs?new=true')}
             className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg hover:bg-slate-800 dark:hover:bg-slate-100 transition-colors shadow-sm"
           >
@@ -95,7 +98,7 @@ export const PurchaseDashboardPage: React.FC = () => {
           >
             <Plus size={16} />
             {t('New Order')}
-          </button>
+          </button></>}
         </div>
       </div>
 
@@ -238,20 +241,20 @@ export const PurchaseDashboardPage: React.FC = () => {
             <Truck size={16} className="text-cyan-500" />
             <span>{t('Goods Receipts')}</span>
           </button>
-          <button
+          {may('contact.read') && <button
             onClick={() => navigate('/purchase/suppliers')}
             className="flex items-center gap-2.5 p-3 rounded-lg bg-white dark:bg-navy-800 border border-slate-200 dark:border-navy-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-blue-500 transition-colors shadow-xs"
           >
             <Users size={16} className="text-emerald-500" />
             <span>{t('Suppliers')}</span>
-          </button>
-          <button
+          </button>}
+          {may('product.read') && <button
             onClick={() => navigate('/purchase/products')}
             className="flex items-center gap-2.5 p-3 rounded-lg bg-white dark:bg-navy-800 border border-slate-200 dark:border-navy-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-blue-500 transition-colors shadow-xs"
           >
             <Package size={16} className="text-indigo-500" />
             <span>{t('Products')}</span>
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -284,7 +287,7 @@ export const PurchaseDashboardPage: React.FC = () => {
                       <PurchaseStatusBadge status={po.status} />
                     </div>
                     <p className="text-slate-500 dark:text-slate-400 mt-1">
-                      {po.supplierId?.name || t('Direct Order')} &bull; {new Date(po.poDate).toLocaleDateString()}
+                      {po.supplierId?.name || t('Direct Order')} &bull; <DateText value={po.poDate} />
                     </p>
                   </div>
                   <div className="text-right">
@@ -328,7 +331,7 @@ export const PurchaseDashboardPage: React.FC = () => {
                       <PurchaseStatusBadge status={rfq.status} />
                     </div>
                     <p className="text-slate-500 dark:text-slate-400 mt-1">
-                      {rfq.supplierId?.name || t('Vendor Quotation')} &bull; {new Date(rfq.rfqDate).toLocaleDateString()}
+                      {rfq.supplierId?.name || t('Vendor Quotation')} &bull; <DateText value={rfq.rfqDate} />
                     </p>
                   </div>
                   <div className="text-right">

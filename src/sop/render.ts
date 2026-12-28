@@ -98,7 +98,7 @@ const esc = (value: string) =>
 
 const impactLabel = (impact?: ActionDoc['impact']) => {
   if (impact === 'irreversible') return 'Cannot be undone';
-  if (impact === 'locking') return 'Locks the period';
+  if (impact === 'locking') return 'Locks editing';
   if (impact === 'statutory') return 'Audited / statutory';
   return '';
 };

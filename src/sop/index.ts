@@ -11,10 +11,10 @@ export {
   SOP_DOCS,
   SOP_MODULE_LABELS,
   SCREEN_LABELS,
-  sopDocsForRole,
   getSopDoc,
   sopModuleLabel,
 } from './registry';
+export { mayReadSop, sopDocsFor } from './access';
 export {
   buildSop,
   sopBlocks,

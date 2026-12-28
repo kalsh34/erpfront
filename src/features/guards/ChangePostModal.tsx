@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import api from '../../lib/api';
-import { Button, Modal, Select } from '../../components/ui';
-import { useT } from '../../i18n';
+import { Button, Modal, PeriodRangeHint, Select, calendarDateText } from '../../components/ui';
+import { useLang, useT } from '../../i18n';
+import { useUIStore } from '../../stores/uiStore';
 
 /** Posts a guard can hold; each one has its own pay tier in site compensation. */
 type Role = 'GUARD' | 'SITE_LEADER' | 'SHIFT_LEADER' | 'SUPERVISOR';
@@ -39,6 +40,8 @@ export function ChangePostModal({
   onSaved: (message: string) => void;
 }) {
   const t = useT();
+  const lang = useLang();
+  const calendar = useUIStore((s) => s.calendar);
   const currentRole: Role = (POSTS as string[]).includes(assignment?.role || '') ? assignment!.role as Role : 'GUARD';
   const [role, setRole] = useState<Role>(currentRole === 'GUARD' ? 'SITE_LEADER' : 'GUARD');
   const [month, setMonth] = useState(firstOfNextMonth());
@@ -90,7 +93,7 @@ export function ChangePostModal({
           {siteName ? <b className="text-ink">{siteName}</b> : null}
           {' · '}
           {t('cpCurrentPost')}: <b className="text-ink">{roleLabel(currentRole)}</b>
-          <span className="text-xs ml-1">({assignment?.effectiveFrom?.slice(0, 10)})</span>
+          <span className="text-xs ml-1">({calendarDateText(assignment?.effectiveFrom, calendar, lang)})</span>
         </p>
         <Select label={t('cpNewPost')} value={role} onChange={(e) => setRole(e.target.value as Role)}>
           {POSTS.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
@@ -104,6 +107,9 @@ export function ChangePostModal({
             value={month}
             onChange={(e) => setMonth(e.target.value)}
           />
+          {/^(\d{4})-(\d{2})$/.test(month) && (
+            <PeriodRangeHint year={Number(month.slice(0, 4))} month={Number(month.slice(5, 7))} />
+          )}
         </label>
         <label className="v-label">
           {t('cpReason')}

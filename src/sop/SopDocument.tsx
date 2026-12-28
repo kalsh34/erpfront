@@ -139,7 +139,7 @@ export function SopDocument({ built }: { built: SopBuilt }) {
                 </td>
                 <td className="w-[18%] border border-slate-300 px-2 py-1.5 align-top text-[11px]">
                   {a.impact ? <span className="font-semibold text-amber-700">
-                    {a.impact === 'irreversible' ? 'Cannot be undone' : a.impact === 'locking' ? 'Locks the period' : 'Audited / statutory'}
+                    {a.impact === 'irreversible' ? 'Cannot be undone' : a.impact === 'locking' ? 'Locks editing' : 'Audited / statutory'}
                   </span> : '—'}
                 </td>
               </tr>

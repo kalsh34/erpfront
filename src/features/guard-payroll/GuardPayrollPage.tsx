@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Calculator, CheckCircle2, ChevronDown, ChevronLeft, ChevronUp, CirclePlus, Clock, Download, Eye, Printer, Trash2, Undo2, Wallet, Wrench } from 'lucide-react';
 import api from '../../lib/api';
-import { Badge, Button, Card, EmptyState, LoadingSpinner, Modal, Select, Tabs } from '../../components/ui';
+import { Badge, Button, Card, EmptyState, LoadingSpinner, Modal, PeriodRangeHint, Select, Tabs, calendarPeriodText } from '../../components/ui';
 import { can, useAuthStore } from '../../stores/authStore';
+import { useUIStore } from '../../stores/uiStore';
 import { Link } from 'react-router-dom';
-import { useT } from '../../i18n';
+import { useLang, useT } from '../../i18n';
 import { ActionHint } from '../../help';
 import { fmtMoney, fmtHours, monthNameOf, PayrollRecord, PayrollRun, statusVariant } from './guardPayroll.types';
 import { PayrollRecordDetail } from './PayrollRecordDetail';
@@ -23,10 +24,15 @@ const YEARS = Array.from({ length: 6 }, (_, i) => now.getFullYear() - 2 + i);
 
 export default function GuardPayrollPage() {
   const t = useT();
+  const lang = useLang();
+  const calendar = useUIStore((s) => s.calendar);
   const { user } = useAuthStore();
   const [tab, setTab] = useState('runs');
 
   const canCalculate = can(user?.permissions, 'guard-payroll.calculate');
+  const canSubmit = can(user?.permissions, 'guard-payroll.submit');
+  const canDelete = can(user?.permissions, 'guard-payroll.delete');
+  const canExport = can(user?.permissions, 'guard-payroll.export');
   const canCheck = can(user?.permissions, 'guard-payroll.check');
   const canApprove = can(user?.permissions, 'guard-payroll.approve');
   const canPay = can(user?.permissions, 'guard-payroll.pay');
@@ -61,7 +67,7 @@ export default function GuardPayrollPage() {
     guardIssueRows?: { employeeCode: string; guardName?: string; messages: string[] }[];
     scoped?: boolean;
     issues: { code: string; employeeCode?: string; message: string }[];
-    lock: { locked: boolean; runStatus: string | null };
+    lock: { locked: boolean; runStatus: string | null; lockedSites?: { siteId: string; siteName: string; status: string }[] };
     rows: { employeeCode: string; guardName: string; sites: { siteId: string; siteName: string; isPrimary: boolean; role?: 'GUARD' | 'SUPERVISOR'; compensationAmount: number | null; normalHours: number; sundayHours: number; source: string }[] }[];
   } | null>(null);
   const [readinessLoading, setReadinessLoading] = useState(false);
@@ -103,6 +109,9 @@ export default function GuardPayrollPage() {
   const [banksInUse, setBanksInUse] = useState<{ bank: string; count: number }[]>([]);
   // Site filter for the records table ('ALL' = no filter).
   const [siteFilter, setSiteFilter] = useState('ALL');
+  // Active site workflow in the open run (null = legacy whole-period workflow).
+  const [detailSiteId, setDetailSiteId] = useState<string | null>(null);
+  const [detailSites, setDetailSites] = useState<{ id: string; name: string }[]>([]);
   const [showCalcConfirm, setShowCalcConfirm] = useState(false);
   const [openSkipGroup, setOpenSkipGroup] = useState<string | null>(null);
   const [skipSearch, setSkipSearch] = useState('');
@@ -140,11 +149,18 @@ export default function GuardPayrollPage() {
     return true;
   });
 
+  const exportQuery = (extra?: Record<string, string>) => {
+    const params = new URLSearchParams();
+    if (detailSiteId) params.set('siteId', detailSiteId);
+    Object.entries(extra || {}).forEach(([k, v]) => { if (v) params.set(k, v); });
+    const qs = params.toString();
+    return qs ? `?${qs}` : '';
+  };
+
   const handleExportBank = async (bank: string) => {
     if (!detail?.run._id) return;
-    const filterQuery = bank !== 'ALL' ? `?bank=${encodeURIComponent(bank)}` : '';
     try {
-      await downloadReport(`/guard-payroll/runs/${detail.run._id}/export/bank${filterQuery}`, `bank-disbursement-${bank}-${detail.run.periodKey}.csv`);
+      await downloadReport(`/guard-payroll/runs/${detail.run._id}/export/bank${exportQuery({ bank: bank !== 'ALL' ? bank : '' })}`, `bank-disbursement-${bank}-${detail.run.periodKey}.csv`);
       setNotice('Payment instructions generated. No money was transferred; confirm execution with the bank before recording payment.');
     } catch (e: any) { setError(e.response?.data?.message || 'Unable to generate bank instructions. Check approval and bank details.'); }
     setExportMenuOpen(false);
@@ -152,21 +168,24 @@ export default function GuardPayrollPage() {
 
   const handleExportTax = async (taxBranch?: string) => {
     if (!detail?.run._id) return;
-    const q = taxBranch ? `?taxBranch=${encodeURIComponent(taxBranch)}` : '';
-    try { await downloadReport(`/guard-payroll/runs/${detail.run._id}/export/tax${q}`, `tax-declaration-${taxBranch || 'ALL'}-${detail.run.periodKey}.csv`); setNotice('Income tax register downloaded.'); }
+    try { await downloadReport(`/guard-payroll/runs/${detail.run._id}/export/tax${exportQuery({ taxBranch: taxBranch || '' })}`, `tax-declaration-${taxBranch || 'ALL'}-${detail.run.periodKey}.csv`); setNotice('Income tax register downloaded.'); }
     catch (e: any) { setError(e.response?.data?.message || 'Unable to download the income tax register.'); }
     setExportMenuOpen(false);
   };
 
   const handleExportPension = async (pensionCenter?: string) => {
     if (!detail?.run._id) return;
-    const q = pensionCenter ? `?pensionCenter=${encodeURIComponent(pensionCenter)}` : '';
-    try { await downloadReport(`/guard-payroll/runs/${detail.run._id}/export/pension${q}`, `pension-remittance-${pensionCenter || 'ALL'}-${detail.run.periodKey}.csv`); setNotice('Pension register downloaded.'); }
+    try { await downloadReport(`/guard-payroll/runs/${detail.run._id}/export/pension${exportQuery({ pensionCenter: pensionCenter || '' })}`, `pension-remittance-${pensionCenter || 'ALL'}-${detail.run.periodKey}.csv`); setNotice('Pension register downloaded.'); }
     catch (e: any) { setError(e.response?.data?.message || 'Unable to download the pension register.'); }
     setExportMenuOpen(false);
   };
 
   const errMsg = (e: any, fallback: string) => e?.response?.data?.message || e?.message || fallback;
+  const detailSitesFrom = (payload: any): { id: string; name: string }[] =>
+    (payload?.availableSites || []).map((s: any) => ({
+      id: String(s.siteId ?? s.id ?? ''),
+      name: String(s.siteName ?? s.name ?? ''),
+    })).filter((s: { id: string }) => s.id);
 
   const loadRuns = useCallback(async () => {
     setLoading(true);
@@ -185,20 +204,25 @@ export default function GuardPayrollPage() {
     loadRuns();
   }, [loadRuns]);
 
-  const loadDetail = useCallback(async (runId: string) => {
-    setDetailLoading(true);      setSiteFilter('ALL');
+  const loadDetail = useCallback(async (runId: string, siteId?: string) => {
+    setDetailLoading(true); setSiteFilter('ALL');
     setShowAttendance(false);
     try {
-      const res = await api.get(`/guard-payroll/runs/${runId}`);
-      setDetail(res.data.data);
+      const params: Record<string, string> = {};
+      if (siteId && siteId !== 'ALL') params.siteId = siteId;
+      const res = await api.get(`/guard-payroll/runs/${runId}`, { params });
+      const payload = res.data.data;
+      setDetail(payload);
+      setDetailSiteId(siteId && siteId !== 'ALL' ? siteId : null);
+      setDetailSites(detailSitesFrom(payload));
       setError(null);
-      // Load the distinct banks used in this period (staff + guard combined).
-      const periodKey = res.data.data?.run?.periodKey;
+      // Load the distinct guard banks used in this period/site.
+      const periodKey = payload?.run?.periodKey;
       try {
-        const b = await api.get('/guard-payroll/banks', { params: periodKey ? { periodKey } : {} });
+        const b = await api.get('/guard-payroll/banks', { params: { ...(periodKey ? { periodKey } : {}), ...(siteId && siteId !== 'ALL' ? { siteId } : {}) } });
         setBanksInUse(b.data?.data || []);
       } catch {
-        setBanksInUse([]); // non-fatal: menu still shows CBE / Awash / ALL
+        setBanksInUse([]);
       }
     } catch (e) {
       setError(errMsg(e, 'Failed to load run'));
@@ -206,6 +230,10 @@ export default function GuardPayrollPage() {
       setDetailLoading(false);
     }
   }, []);
+
+  /** Sites of the chosen month whose payroll is submitted or further along; only these are locked. */
+  const submittedSites = new Map((readiness?.lock.lockedSites || []).map((s) => [s.siteId, s]));
+  const submittedInScope = scopeSelected.filter((id) => submittedSites.has(id));
 
   const calculate = async (
     mode: 'full' | 'remaining' = 'full',
@@ -217,15 +245,54 @@ export default function GuardPayrollPage() {
     setCalculating(true);
     setError(null);
     try {
-      const res = await api.post('/guard-payroll/runs', { periodKey, siteId, siteIds, mode });
-      const payload = res.data.data;
-      const calculated = payload?.partial?.calculated ?? payload?.run?.totals?.guards ?? 0;
-      const skipped = payload?.skipped?.length ?? payload?.run?.problems?.length ?? 0;
+      const chosenSiteIds = Array.from(new Set((siteIds || []).filter(Boolean)));
+      // Submitted sites are locked: leave them out instead of stopping at the first one.
+      const selectedSiteIds = chosenSiteIds.length > 1 ? chosenSiteIds.filter((id) => !submittedSites.has(id)) : chosenSiteIds;
+      if (chosenSiteIds.length && !selectedSiteIds.length) {
+        setError('Every selected site is already submitted. Return a site for correction before calculating it again.');
+        return;
+      }
+      let payload: any;
+      let calculated = 0;
+      let skipped = 0;
+      let completedSites = 0;
+      const scopes = selectedSiteIds.length > 1
+        ? selectedSiteIds.map((selectedSiteId) => ({ siteId: selectedSiteId }))
+        : [{ siteId: siteId || selectedSiteIds[0] || null }];
+
+      for (const scope of scopes) {
+        try {
+          const res = await api.post('/guard-payroll/runs', { periodKey, siteId: scope.siteId, mode });
+          payload = res.data.data;
+          calculated += payload?.partial?.calculated ?? payload?.run?.totals?.guards ?? 0;
+          skipped += payload?.skipped?.length ?? payload?.run?.problems?.length ?? 0;
+          completedSites += 1;
+        } catch (e) {
+          if (completedSites > 0) {
+            await loadRuns();
+            setShowCalcConfirm(false);
+            setDetail(payload);
+            setDetailSiteId(scopes[completedSites - 1]?.siteId || null);
+            setDetailSites(detailSitesFrom(payload));
+            setSiteFilter('ALL');
+            setNotice(`Calculated ${completedSites} of ${scopes.length} selected sites. Calculated: ${calculated} · Skipped: ${skipped}.`);
+            setError(`Some selected sites were not calculated: ${errMsg(e, 'Calculation failed')}`);
+            return;
+          }
+          throw e;
+        }
+      }
+
+      const scopedSiteId = scopes[scopes.length - 1]?.siteId || null;
       const verb = mode === 'remaining' ? 'Remaining guards calculated for' : 'Payroll calculated for';
-      setNotice(`${verb} ${payload?.run?.periodKey || periodKey}. Calculated: ${calculated} · Skipped: ${skipped}. Review each record before submitting.`);
+      const scopeDescription = scopes.length > 1 ? `${completedSites} selected sites` : `${payload?.run?.periodKey || periodKey}`;
+      setNotice(`${verb} ${scopeDescription}. Calculated: ${calculated} · Skipped: ${skipped}. Review each site before submitting.`);
       await loadRuns();
       setShowCalcConfirm(false);
       setDetail(payload);
+      setDetailSiteId(scopedSiteId);
+      setDetailSites(detailSitesFrom(payload));
+      setSiteFilter('ALL');
     } catch (e) {
       setError(errMsg(e, 'Calculation failed'));
     } finally {
@@ -237,8 +304,11 @@ export default function GuardPayrollPage() {
     setBusy(true);
     setError(null);
     try {
-      const res = await api.post(`/guard-payroll/runs/${runId}/${action}`, body || {});
-      setDetail(res.data.data);
+      const payload = { ...(body || {}), ...(detailSiteId ? { siteId: detailSiteId } : {}) };
+      const res = await api.post(`/guard-payroll/runs/${runId}/${action}`, payload);
+      const next = res.data.data;
+      setDetail(next);
+      setDetailSites(detailSitesFrom(next));
       await loadRuns();
       setActionModal(null);
       setActionText('');
@@ -256,10 +326,11 @@ export default function GuardPayrollPage() {
     setBusy(true);
     setError(null);
     try {
-      const res = await api.delete(`/guard-payroll/runs/${deleteRunId}`);
+      const res = await api.delete(`/guard-payroll/runs/${deleteRunId}`, { data: { ...(detailSiteId ? { siteId: detailSiteId } : {}) } });
       const gone = res.data?.data;
       setDeleteRunId(null);
       setDetail(null);
+      setDetailSiteId(null);
       await loadRuns();
       setNotice(`Deleted the ${gone?.status || ''} payroll for ${gone?.periodKey || 'the period'} (${gone?.records ?? 0} guard record${gone?.records === 1 ? '' : 's'}).`);
     } catch (e) {
@@ -270,12 +341,13 @@ export default function GuardPayrollPage() {
   };
 
   const run = detail?.run;
-  const canInputDeductions = can(user?.permissions, 'guard-payroll.rates') && !!run && ['DRAFT', 'CALCULATED', 'RETURNED'].includes(run.status);
+  const isExportReady = !!run && ['APPROVED', 'PAID'].includes(run.status);
+  const canInputDeductions = can(user?.permissions, 'payroll.deduction') && !!run && ['DRAFT', 'CALCULATED', 'RETURNED'].includes(run.status);
 
   /** "2026-11" → "November 2026" — month names instead of raw period keys. */
   const monthLabelOf = (periodKey?: string) => {
     const [y, m] = (periodKey || '').split('-').map(Number);
-    return y && m ? `${monthNameOf(m)} ${y}` : periodKey || '';
+    return y && m ? calendarPeriodText(y, m, calendar, lang, monthNameOf(m)) : periodKey || '';
   };
 
   /** Audit-ready payroll register: one row per guard with all money lines. */
@@ -555,12 +627,20 @@ export default function GuardPayrollPage() {
                 <p className="mt-2 text-xs text-subtext">
                   {monthNameOf(month)} {year} · {t('gpPeriod')}: {year}-{String(month).padStart(2, '0')}
                 </p>
+                <PeriodRangeHint year={year} month={month} className="mt-1 block text-xs text-muted" />
               </Card>
 
               <Card className="p-4 space-y-3" data-tour="gp-readiness">
                 <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold text-ink">Setup & readiness — {monthNameOf(month)} {year}{!scopeAll && scopeSelected.length > 0 ? ` · ${scopeLabel}` : ''}</h2><Button variant="outline" disabled={readinessLoading} onClick={loadReadiness}>Refresh readiness</Button></div>
                 {readinessLoading ? <LoadingSpinner /> : readinessError ? <p role="alert" className="text-sm text-danger-text">{readinessError}</p> : readiness && <>
                   <p role="status" className="text-sm text-muted"><Badge variant={readiness.lock.locked ? 'info' : (readiness.runLevel?.length ?? 0) > 0 ? 'danger' : readiness.ready ? 'success' : 'warning'}>{readiness.lock.locked ? 'Saved payroll — locked' : (readiness.runLevel?.length ?? 0) > 0 ? 'Run blocked' : readiness.ready ? 'Ready to calculate' : `Ready: ${readiness.readyCount} of ${readiness.guardCount}`}</Badge> <span className="ml-2">{readiness.lock.locked ? `Attendance locked (${readiness.lock.runStatus}). Open the saved run to review.` : 'Attendance is editable. Refresh after making corrections.'}</span></p>
+                  {!readiness.lock.locked && submittedSites.size > 0 && (
+                    <p className="text-sm text-muted">
+                      {!scopeAll && scopeSelected.length > 1
+                        ? submittedInScope.length > 0 && <>Already submitted and left out: <b className="text-ink">{submittedInScope.map((id) => submittedSites.get(id)!.siteName).join(', ')}</b>. The other selected sites can still be calculated.</>
+                        : scopeAll && <>{submittedSites.size} site{submittedSites.size === 1 ? ' is' : 's are'} already submitted and locked for this month. Every other site is still open: choose it above to calculate it.</>}
+                    </p>
+                  )}
                   {(readiness.runLevel?.length ?? 0) > 0 && (
                     <div className="rounded-lg border border-danger-line bg-danger-subtle/60 p-3">
                       <p className="text-sm font-semibold text-danger-text">Run-level blockers — these stop ALL calculations:</p>
@@ -609,9 +689,9 @@ export default function GuardPayrollPage() {
                       </div>
                     </div>
                   )}
-                  <div className="flex flex-wrap gap-4 text-sm"><Link className="text-primary-600 hover:underline" to="/guards">Review assignments</Link><Link className="text-primary-600 hover:underline" to="/attendance">Enter attendance</Link><button className="text-primary-600 hover:underline" onClick={() => setTab('compensation')}>Compensation rates</button><button className="text-primary-600 hover:underline" onClick={() => setTab('settings')}>Tax & pension settings</button></div>
+                  <div className="flex flex-wrap gap-4 text-sm">{can(user?.permissions, 'guard.read') && <Link className="text-primary-600 hover:underline" to="/guards">Review assignments</Link>}{can(user?.permissions, 'guard-attendance.read') && <Link className="text-primary-600 hover:underline" to="/attendance">Enter attendance</Link>}<button className="text-primary-600 hover:underline" onClick={() => setTab('compensation')}>Compensation rates</button><button className="text-primary-600 hover:underline" onClick={() => setTab('settings')}>Tax & pension settings</button></div>
                   <button aria-expanded={showReadinessHours} className="text-sm font-medium text-ink hover:underline" onClick={() => setShowReadinessHours(!showReadinessHours)}>{showReadinessHours ? 'Hide' : 'Review'} attendance & rates by guard and site</button>
-                  {showReadinessHours && <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-left text-muted border-b border-line"><th className="p-2">Guard</th><th className="p-2">Site / role</th><th className="p-2 text-right">Compensation</th><th className="p-2 text-right">Normal</th><th className="p-2 text-right">OT</th><th className="p-2">Source</th></tr></thead><tbody>{readiness.rows.flatMap(g => g.sites.map((s, i) => <tr key={`${g.employeeCode}-${i}`} className="border-b border-line text-ink"><td className="p-2">{g.employeeCode}</td><td className="p-2">{s.siteName}<small className="block text-muted">{s.isPrimary ? 'Primary' : 'Additional'} · {s.role === 'SUPERVISOR' ? 'Site leader' : 'Guard'}</small></td><td className="p-2 text-right">{s.compensationAmount === null ? 'Missing rate' : fmtMoney(s.compensationAmount)}</td><td className="p-2 text-right">{fmtHours(s.normalHours)}</td><td className="p-2 text-right">{fmtHours(s.sundayHours)}</td><td className="p-2">{s.source}</td></tr>))}</tbody></table></div>}
+                  {showReadinessHours && <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-left text-muted border-b border-line"><th className="p-2">Guard</th><th className="p-2">Site / role</th><th className="p-2 text-right">Compensation</th><th className="p-2 text-right">Normal</th><th className="p-2 text-right">OT</th><th className="p-2">Source</th></tr></thead><tbody>{readiness.rows.flatMap(g => g.sites.map((s, i) => <tr key={`${g.employeeCode}-${i}`} className="border-b border-line text-ink"><td className="p-2">{g.guardName}<small className="block text-muted">{g.employeeCode}</small></td><td className="p-2">{s.siteName}<small className="block text-muted">{s.isPrimary ? 'Primary' : 'Additional'} · {s.role === 'SUPERVISOR' ? 'Site leader' : 'Guard'}</small></td><td className="p-2 text-right">{s.compensationAmount === null ? 'Missing rate' : fmtMoney(s.compensationAmount)}</td><td className="p-2 text-right">{fmtHours(s.normalHours)}</td><td className="p-2 text-right">{fmtHours(s.sundayHours)}</td><td className="p-2">{s.source}</td></tr>))}</tbody></table></div>}
                 </>}
               </Card>
               {loading ? (
@@ -638,13 +718,18 @@ export default function GuardPayrollPage() {
                           <td className="px-4 py-3 font-medium text-ink">{monthLabelOf(r.periodKey)}</td>
                           <td className="px-4 py-3">
                             <Badge variant={statusVariant(r.status)}>{r.status}</Badge>
+                            {!!r.siteWorkflows?.length && (
+                              <p className="mt-1 max-w-[220px] text-[10px] text-subtext">
+                                {r.siteWorkflows.map((w) => `${w.siteName || 'Site'}: ${w.status}`).join(' · ')}
+                              </p>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-muted">{r.totals.guards}</td>
                           <td className="px-4 py-3 text-right">{fmtMoney(r.totals.grossEarnings)}</td>
                           <td className="px-4 py-3 text-right">{fmtMoney(r.totals.incomeTax)}</td>
                           <td className="px-4 py-3 text-right font-semibold">{fmtMoney(r.totals.netPay)}</td>
                           <td className="px-4 py-3 text-right">
-                            <Button variant="outline" onClick={() => loadDetail(r._id)} className="flex items-center gap-1.5">
+                            <Button variant="outline" onClick={() => loadDetail(r._id, r.siteWorkflows?.[0]?.siteId || r.scopeSiteId || undefined)} className="flex items-center gap-1.5">
                               <Eye size={14} />
                               {t('gpViewDetail')}
                             </Button>
@@ -672,6 +757,20 @@ export default function GuardPayrollPage() {
                   {t('gpPeriod')} {monthLabelOf(run.periodKey)}
                 </h2>
                 <div className="flex items-center gap-2 mt-1 flex-wrap">
+                  {detailSites.length > 0 && (
+                    <div className="w-60">
+                      <Select
+                        aria-label="Payroll site"
+                        label=""
+                        value={detailSiteId || 'ALL'}
+                        onChange={(e) => { const v = e.target.value; if (v) loadDetail(run._id, v === 'ALL' ? undefined : v); }}
+                      >
+                        {!run.siteWorkflows?.length && <option value="ALL">All sites</option>}
+                        {!detailSiteId && !!run.siteWorkflows?.length && <option value="ALL">Select a site</option>}
+                        {detailSites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      </Select>
+                    </div>
+                  )}
                   <Badge variant={statusVariant(run.status)}>{run.status}</Badge>
                   {detail.partial?.partial && (
                     <Badge variant="warning">Partial — {detail.partial.missing} guard{detail.partial.missing === 1 ? '' : 's'} not included</Badge>
@@ -686,7 +785,7 @@ export default function GuardPayrollPage() {
                 </div>
               </div>
               <div className="flex flex-wrap gap-2" data-tour="gp-lifecycle">
-                {canCalculate && run.status === 'CALCULATED' && (
+                {canSubmit && run.status === 'CALCULATED' && (
                   <Button variant="outline" disabled={busy} onClick={() => setConfirmAction({ runId: run._id, action: 'submit' })}>{t('gpSubmit')}</Button>
                 )}
                 {canCheck && run.status === 'SUBMITTED' && (
@@ -714,19 +813,19 @@ export default function GuardPayrollPage() {
                   <Button
                     variant="outline"
                     disabled={busy || calculating}
-                    onClick={() => calculate('remaining', detail!.partial?.scopeSiteId || null, detail!.run.periodKey)}
+                    onClick={() => calculate('remaining', detailSiteId || detail!.partial?.scopeSiteId || null, detail!.run.periodKey)}
                     title="Adds only guards that have no record yet; existing records are never touched or duplicated"
                   >
                     <CirclePlus size={14} className="inline mr-1.5" />Calculate remaining ({detail!.partial!.missing})
                   </Button>
                 )}
-                {canCalculate && ['DRAFT', 'CALCULATED', 'RETURNED'].includes(run.status) && (
+                {canDelete && ['DRAFT', 'CALCULATED', 'RETURNED'].includes(run.status) && (
                   <Button variant="outline" disabled={busy} onClick={() => setDeleteRunId(run._id)} className="flex items-center gap-1.5 text-danger-text">
                     <Trash2 size={14} />
                     Delete run
                   </Button>
                 )}
-                <div className="relative inline-block text-left">
+                {canExport && <div className="relative inline-block text-left">
                   <Button
                     variant="outline"
                     onClick={() => setExportMenuOpen(!exportMenuOpen)}
@@ -737,9 +836,14 @@ export default function GuardPayrollPage() {
                   </Button>
                   {exportMenuOpen && (
                     <div className="absolute right-0 mt-2 w-72 bg-surface border border-line rounded-xl shadow-card z-50 py-2 divide-y divide-line/60 max-h-[70vh] overflow-y-auto">
+                      {!isExportReady && (
+                        <p role="alert" className="px-4 py-2 text-[11px] text-warning-text">
+                          Exports are blocked until this payroll is APPROVED. Current status: {run.status}. Complete submit, check and approval first.
+                        </p>
+                      )}
                       <div className="py-1">
                         <p className="px-4 py-1 text-[10px] font-bold text-muted uppercase tracking-wider">Bank Payment Instructions (CSV)</p>
-                        <button disabled={!['APPROVED', 'PAID'].includes(run.status)} onClick={() => handleExportBank('ALL')} className="w-full text-left px-4 py-1.5 text-xs text-ink hover:bg-subtle transition-colors font-semibold">
+                        <button disabled={!isExportReady} onClick={() => handleExportBank('ALL')} className="w-full text-left px-4 py-1.5 text-xs text-ink hover:bg-subtle transition-colors font-semibold disabled:opacity-40">
                           All Banks Combined
                         </button>
                         {(banksInUse.length > 0
@@ -751,9 +855,9 @@ export default function GuardPayrollPage() {
                         ).map((b) => (
                           <button
                             key={b.label}
-                            disabled={!['APPROVED', 'PAID'].includes(run.status)}
+                            disabled={!isExportReady}
                             onClick={() => handleExportBank(b.label)}
-                            className="w-full text-left px-4 py-1.5 text-xs text-ink hover:bg-subtle transition-colors"
+                            className="w-full text-left px-4 py-1.5 text-xs text-ink hover:bg-subtle transition-colors disabled:opacity-40"
                           >
                             {b.label}{b.count > 0 ? ` (${b.count})` : ''}
                           </button>
@@ -761,20 +865,20 @@ export default function GuardPayrollPage() {
                       </div>
                       <div className="py-1">
                         <p className="px-4 py-1 text-[10px] font-bold text-muted uppercase tracking-wider">Statutory Compliance — Tax</p>
-                        <button onClick={() => handleExportTax()} className="w-full text-left px-4 py-1.5 text-xs text-ink hover:bg-subtle transition-colors font-semibold">
+                        <button disabled={!isExportReady} onClick={() => handleExportTax()} className="w-full text-left px-4 py-1.5 text-xs text-ink hover:bg-subtle transition-colors font-semibold disabled:opacity-40">
                           Guard Income Tax Register
                         </button>
-                        <button onClick={() => handleExportTax('GUARD')} className="w-full text-left px-4 py-1.5 text-xs text-ink hover:bg-subtle transition-colors">
+                        <button disabled={!isExportReady} onClick={() => handleExportTax('GUARD')} className="w-full text-left px-4 py-1.5 text-xs text-ink hover:bg-subtle transition-colors disabled:opacity-40">
                           Guards — Private Org Income Tax
                         </button>
 
                       </div>
                       <div className="py-1">
                         <p className="px-4 py-1 text-[10px] font-bold text-muted uppercase tracking-wider">Statutory Compliance — Pension</p>
-                        <button onClick={() => handleExportPension()} className="w-full text-left px-4 py-1.5 text-xs text-ink hover:bg-subtle transition-colors font-semibold">
+                        <button disabled={!isExportReady} onClick={() => handleExportPension()} className="w-full text-left px-4 py-1.5 text-xs text-ink hover:bg-subtle transition-colors font-semibold disabled:opacity-40">
                           Guard Pension Register
                         </button>
-                        <button onClick={() => handleExportPension('GUARD')} className="w-full text-left px-4 py-1.5 text-xs text-ink hover:bg-subtle transition-colors">
+                        <button disabled={!isExportReady} onClick={() => handleExportPension('GUARD')} className="w-full text-left px-4 py-1.5 text-xs text-ink hover:bg-subtle transition-colors disabled:opacity-40">
                           POESSA Private Organization (Guards)
                         </button>
 
@@ -786,7 +890,7 @@ export default function GuardPayrollPage() {
                       </div>
                     </div>
                   )}
-                </div>
+                </div>}
               </div>
             </div>
 
@@ -795,7 +899,7 @@ export default function GuardPayrollPage() {
             )}
 
             {notice && <p role="status" className="rounded-lg border border-success-line bg-success-subtle p-3 text-sm text-success-text">{notice}</p>}
-            <p className="text-sm text-muted">{['DRAFT', 'CALCULATED', 'RETURNED'].includes(run.status) ? 'Attendance and setup remain editable. Recalculate after any change; submission locks the period.' : run.status === 'PAID' ? 'Final paid snapshot. Attendance and payroll cannot be reopened. Payment was recorded manually, not executed by this system.' : 'Attendance is locked. Return for correction with a reason before changing inputs.'}</p>
+            <p className="text-sm text-muted">{['DRAFT', 'CALCULATED', 'RETURNED'].includes(run.status) ? (run.siteWorkflows?.length ? 'Attendance and setup remain editable. Recalculate after any change; submitting locks only this site.' : 'Attendance and setup remain editable. Recalculate after any change; submission locks the period.') : run.status === 'PAID' ? 'Final paid snapshot. Attendance and payroll cannot be reopened. Payment was recorded manually, not executed by this system.' : (!detailSiteId && run.siteWorkflows?.length ? 'Submitted sites are locked, the others are still open. Select a site to see its status.' : run.siteWorkflows?.length ? 'The hours of this site’s guards are locked; other sites stay open. Return this site for correction with a reason before changing inputs.' : 'Attendance is locked. Return for correction with a reason before changing inputs.')}</p>
             {/* Totals — net pay gets emphasis; cards are tabular in light and dark. */}
             <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
               {[
@@ -1125,7 +1229,7 @@ export default function GuardPayrollPage() {
                 ? 'no site (choose a site first)'
                 : scopeSelected.length === 1
                   ? scopeSites.find((s) => s.id === scopeSelected[0])?.name || 'the selected site'
-                  : `${scopeSelected.length} selected sites (${scopeSelected.map((id) => scopeSites.find((s) => s.id === id)?.name || id).join(', ')})`}.
+                  : `${scopeSelected.length - submittedInScope.length} selected site${scopeSelected.length - submittedInScope.length === 1 ? '' : 's'} (${scopeSelected.filter((id) => !submittedSites.has(id)).map((id) => scopeSites.find((s) => s.id === id)?.name || id).join(', ')})`}.
             {scopeStats && scopeStats.guards - scopeStats.ready > 0 && <> <b>{scopeStats.guards - scopeStats.ready}</b> in scope will be skipped (view list below).</>}
           </p>
           {readiness && readiness.guardIssues?.length > 0 && (
@@ -1161,7 +1265,7 @@ export default function GuardPayrollPage() {
         </div>
       </Modal>
       <Modal open={!!confirmAction} onClose={() => !busy && setConfirmAction(null)} title="Confirm payroll action">
-        <div className="space-y-4"><p className="text-sm text-muted">{confirmAction?.action === 'submit' ? 'Submit this reviewed payroll? Attendance will be locked for the period. Any changed inputs require recalculation first.' : confirmAction?.action === 'approve' ? 'Approve this checked payroll? Applicable loan and advance balances will be settled.' : confirmAction?.action === 'recalculate' ? 'Replace the editable calculation with current attendance, rates and deductions? Review the new results before submitting.' : 'Confirm that all guard results and statutory deductions have been checked.'}</p><div className="flex justify-end gap-2"><Button variant="outline" disabled={busy} onClick={() => setConfirmAction(null)}>Cancel</Button><Button disabled={busy} onClick={() => confirmAction && runAction(confirmAction.runId, confirmAction.action)}>{busy ? 'Working…' : 'Confirm'}</Button></div></div>
+        <div className="space-y-4"><p className="text-sm text-muted">{confirmAction?.action === 'submit' ? (detailSiteId && run?.siteWorkflows?.length ? 'Submit this site’s reviewed payroll? The hours of the guards it pays will be locked for this month. Other sites stay open. Any changed inputs require recalculation first.' : 'Submit this reviewed payroll? Attendance will be locked for the period. Any changed inputs require recalculation first.') : confirmAction?.action === 'approve' ? 'Approve this checked payroll? Applicable loan and advance balances will be settled.' : confirmAction?.action === 'recalculate' ? 'Replace the editable calculation with current attendance, rates and deductions? Review the new results before submitting.' : 'Confirm that all guard results and statutory deductions have been checked.'}</p><div className="flex justify-end gap-2"><Button variant="outline" disabled={busy} onClick={() => setConfirmAction(null)}>Cancel</Button><Button disabled={busy} onClick={() => confirmAction && runAction(confirmAction.runId, confirmAction.action)}>{busy ? 'Working…' : 'Confirm'}</Button></div></div>
       </Modal>
       {/* Record breakdown modal */}
       <Modal open={!!record} onClose={() => setRecord(null)} title={record ? `${record.snapshot.fullName} · ${monthLabelOf(record.periodKey)}` : ''} size="xl">

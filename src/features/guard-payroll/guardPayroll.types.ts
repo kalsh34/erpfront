@@ -38,6 +38,13 @@ export interface PayrollRun {
   scopeSiteId?: string | null;
   scopeSiteName?: string;
   lastCalcMode?: 'full' | 'remaining';
+  /** Independent per-site workflow state inside this monthly run container. */
+  siteWorkflows?: {
+    siteId: string;
+    siteName?: string;
+    status: string;
+    totals?: PayrollRunTotals;
+  }[];
 }
 
 /** Partial-run census returned with each run detail. */

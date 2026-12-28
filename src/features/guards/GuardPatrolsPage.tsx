@@ -4,6 +4,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Card } from '../../components/ui/Card';
 import { Select } from '../../components/ui/Select';
 import { Button } from '../../components/ui/Button';
+import { DateInput } from '../../components/ui/CalendarDate';
 import { Badge } from '../../components/ui/Badge';
 import api from '../../lib/api';
 import { useT } from '../../i18n';
@@ -140,11 +141,11 @@ export default function GuardPatrolsPage() {
       <Card className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div>
           <label className="v-label">{t('pmFrom')}</label>
-          <input type="date" className="v-input" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <DateInput value={from} onChange={setFrom} />
         </div>
         <div>
           <label className="v-label">{t('pmTo')}</label>
-          <input type="date" className="v-input" value={to} onChange={(e) => setTo(e.target.value)} />
+          <DateInput value={to} onChange={setTo} />
         </div>
         <Select label={t('pmSite')} value={siteFilter} onChange={(e) => setSiteFilter(e.target.value)}>
           <option value="">{t('pmAllSites')}</option>

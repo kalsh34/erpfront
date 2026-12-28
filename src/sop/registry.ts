@@ -54,6 +54,8 @@ export const SOP_MODULE_LABELS: Record<string, string> = {
   reports: 'Reports',
   procurement: 'Purchasing',
   marketing: 'Proforma',
+  crm: 'Sales & CRM',
+  assistant: 'Ask Vital',
   guard: 'Guard Portal',
 };
 
@@ -104,28 +106,31 @@ export const SOP_DOCS: SopDoc[] = [
     code: 'SOP-ADM-001',
     title: 'Administration, Users and Access Control',
     moduleId: 'admin',
-    version: '1.0',
-    effectiveDate: ISSUE_DATE,
-    reviewDate: NEXT_REVIEW,
+    version: '1.1',
+    effectiveDate: '2026-12-27',
+    reviewDate: '2027-12-27',
     ownerRole: 'System Admin',
     roles: SETTINGS_ROLES,
     purpose:
-      'Defines how accounts are created, how module access is granted or denied, how to read the effective permission matrix, and how the audit log is used to answer “who changed what”.',
+      'Defines how accounts are created, how each account is given its modules and the single actions inside them, how preparing and approving are kept with different people, and how the audit log is used to answer “who changed what”.',
     scope: [
-      'Provisioning staff logins and changing their role or module access.',
-      'Reading the role → permission matrix and the audit log.',
+      'Creating staff accounts and changing what each may do.',
+      'Checking who prepares and who approves each kind of work, and reading the audit log.',
       'A user\u2019s own account settings (name, photo, password).',
       'Not covered: changing a person\u2019s employment data (see SOP-HR-001) or payroll configuration (see SOP-PAY-001 / SOP-PAY-002).',
     ],
     definitions: [
-      { term: 'Role', meaning: 'The baseline permission set every user of that role inherits (Super Admin, System Admin, HR Admin, Finance Officer, Operations, Head, CEO, Guard).' },
-      { term: 'Module grant / deny', meaning: 'A per-user exception on top of the role baseline. A DENY always wins over any grant.' },
-      { term: 'Effective permissions', meaning: 'Role baseline + module grants − denies. This is what the menu and buttons actually check.' },
+      { term: 'Role', meaning: 'The position of the account (Super Admin, System Admin, HR Admin, Finance Officer, Operations, Head, CEO, Guard). It limits what the account can be given; it opens nothing by itself once the account is set up.' },
+      { term: 'Module', meaning: 'A part of the system, such as Payroll. It must be given before any action inside it.' },
+      { term: 'Action', meaning: 'One function or button, such as Submit staff payroll. Each is given separately. What is not given is hidden and refused.' },
+      { term: 'Two-person rule', meaning: 'Whoever prepared or submitted a record cannot approve the same one. Only a Super Admin can switch it.' },
+      { term: 'Read-only account', meaning: 'An account that may view, use Reports and Ask Vital, and change nothing.' },
     ],
     guideIds: ['settings', 'profile'],
     escalation: STANDARD_ESCALATION,
     revisions: [
       { version: '1.0', date: ISSUE_DATE, note: 'Initial issue — generated from the Administration page guides.' },
+      { version: '1.1', date: '2026-12-27', note: 'Access is given per module and per action; two-person rule and read-only accounts added.' },
     ],
   },
 
@@ -588,6 +593,123 @@ export const SOP_DOCS: SopDoc[] = [
     ],
   },
 
+  // ── Ask Vital ─────────────────────────────────────────────────────────────
+  {
+    id: 'assistant',
+    code: 'SOP-ASK-001',
+    title: 'Asking Vital for Figures',
+    moduleId: 'assistant',
+    version: '1.0',
+    effectiveDate: ISSUE_DATE,
+    reviewDate: NEXT_REVIEW,
+    ownerRole: 'System Administrator',
+    roles: ADMIN_ROLES,
+    purpose:
+      'Gives office staff a quick, correct way to look up figures by asking a question, and sets the rule for checking an answer before anyone acts on it.',
+    scope: [
+      'Questions about people, sites, clients, payroll, attendance, fleet, purchasing and alerts.',
+      'Checking an answer before it is used in a decision or a report.',
+      'Not covered: changing records. Every change is made in its own module.',
+    ],
+    definitions: [
+      { term: 'Active', meaning: 'A person whose status is Active or Contracted. The same rule is used in the rest of the system.' },
+      { term: 'How I got this', meaning: 'The part under an answer that shows exactly which records were looked up.' },
+    ],
+    guideIds: ['assistant'],
+    escalation: [
+      'An answer differs from the module itself: use the figure in the module and report the question to the System Administrator.',
+      'You cannot see information you need for your work: ask the System Administrator to review your access.',
+    ],
+    revisions: [
+      { version: '1.0', date: ISSUE_DATE, note: 'First issue.' },
+    ],
+  },
+
+  // ── Sales & CRM (authored) ────────────────────────────────────────────────
+  {
+    id: 'crm',
+    code: 'SOP-CRM-001',
+    title: 'Sales & CRM: From First Contact to a Staffed Site',
+    moduleId: 'crm',
+    version: '1.0',
+    effectiveDate: ISSUE_DATE,
+    reviewDate: NEXT_REVIEW,
+    ownerRole: 'CEO',
+    roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HEAD, UserRole.OPERATIONS, UserRole.CEO],
+    purpose:
+      'Keeps every sales contact, deal and follow-up in one place, turns a deal into a proforma without retyping, and hands a won deal to Operations as a company and site.',
+    scope: [
+      'Clients, contacts, deals and the sales history.',
+      'Agent suggestions, their approval and their limits.',
+      'Renewals of existing agreements.',
+      'Not covered: issuing the proforma itself (SOP-PRF-001) and assigning guards to the site (SOP-OPS-001).',
+    ],
+    definitions: [
+      { term: 'Deal', meaning: 'One possible contract with one client: the posts, the price, the stage and the next step.' },
+      { term: 'Win chance', meaning: 'A percentage calculated from the stage, recent contact, the people known and past results. The reasons are listed on the deal.' },
+      { term: 'Agent', meaning: 'A part of the system that looks for work to do and suggests it. It never sends a message to a client.' },
+      { term: 'Hand over', meaning: 'Creating the company and site in the ERP from a won deal.' },
+    ],
+    guideIds: [],
+    procedure: [
+      {
+        title: 'Record the contact on the same day',
+        items: [
+          { text: 'CRM → Add from a note: paste the message or your call notes, check what the system read, then save.', example: 'A pasted note creates the client, the person, the deal and the next step together.' },
+          { text: 'If the system says the client already exists, use that client. Do not create a second record.' },
+          { text: 'Every open deal has an owner, a next step and a date.' },
+        ],
+      },
+      {
+        title: 'Work the pipeline',
+        items: [
+          { text: 'CRM → Pipeline: move the card when the client has really moved, not when you hope they will.' },
+          { text: 'Add the guard posts on the deal. The price comes from the Service Roles catalog.' },
+          { text: 'Check "Can we staff it?" before you promise a start date.' },
+        ],
+      },
+      {
+        title: 'Decide on agent suggestions every day',
+        items: [
+          { text: 'CRM → Today: read the reason, then approve or choose Not now. Both are recorded with your name.' },
+          { text: 'Read and correct every draft before you send it from your own email or phone, then press "I sent it".' },
+        ],
+      },
+      {
+        title: 'Quote, close and hand over',
+        items: [
+          { text: 'Make the proforma from the deal, then check and issue it in Proforma. The deal moves by itself when it is issued.' },
+          { text: 'Mark the deal Won only after the client has agreed. For a lost deal, choose the true reason.' },
+          { text: 'Hand over to Operations: confirm the site name, code, location and start date. The system creates the company and site and notifies Operations.' },
+        ],
+      },
+      {
+        title: 'Renew before the agreement ends',
+        items: [
+          { text: 'CRM → Today → Agreements ending: start the renewal while there is still time to fix missing guards first.' },
+        ],
+      },
+    ],
+    actions: [
+      { label: 'Approve / Not now', does: 'Runs or declines one agent suggestion and records who decided.', requiresPermission: 'crm.write' },
+      { label: 'Merge', does: 'Moves people, deals and history into one client and archives the duplicate.', impact: 'locking', requiresPermission: 'crm.manage' },
+      { label: 'Hand over to Operations', does: 'Creates the company and site. The deal can no longer be reopened.', impact: 'locking', requiresPermission: 'crm.write' },
+      { label: 'Automatic (agent setting)', does: 'Lets an agent do small, low-risk work alone. Merging and proformas always need a person.', requiresPermission: 'crm.manage' },
+    ],
+    problems: {
+      title: 'Common mistakes',
+      items: [
+        { text: 'Leaving a deal without a next step: it goes quiet and the win chance falls.' },
+        { text: 'Pressing "I sent it" without sending: the history and the forecast become wrong.' },
+        { text: 'Turning on AI writing without agreement: note text then leaves the server for the AI provider.' },
+      ],
+    },
+    escalation: STANDARD_ESCALATION,
+    revisions: [
+      { version: '1.0', date: ISSUE_DATE, note: 'Initial issue, authored from the Sales & CRM screens.' },
+    ],
+  },
+
   // ── Fleet (authored) ──────────────────────────────────────────────────────
   {
     id: 'fleet',
@@ -707,12 +829,6 @@ export const SOP_DOCS: SopDoc[] = [
     ],
   },
 ];
-
-/** Documents a role may read and print. */
-export function sopDocsForRole(role?: UserRole): SopDoc[] {
-  if (!role) return [];
-  return SOP_DOCS.filter((d) => d.roles.includes(role));
-}
 
 export function getSopDoc(id?: string): SopDoc | undefined {
   if (!id) return undefined;

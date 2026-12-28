@@ -5,7 +5,8 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
-import { useAuthStore, can } from '../../stores/authStore';
+import { useCalendar } from '../../components/ui/CalendarDate';
+import { useCan } from '../../stores/authStore';
 import { marketing, apiError } from './api';
 import { printProforma } from './proformaDocument';
 import {
@@ -20,9 +21,10 @@ import {
 } from './types';
 
 export default function ProformaListPage() {
-  const user = useAuthStore((s) => s.user);
-  const canDraft = user ? can(user.permissions, 'service.manage', 'proforma.issue') : false;
-  const canIssue = user ? can(user.permissions, 'proforma.issue') : false;
+  useCalendar();
+  const may = useCan();
+  const canDraft = may('proforma.write');
+  const canIssue = may('proforma.issue');
 
   const [rows, setRows] = useState<Proforma[]>([]);
   const [loading, setLoading] = useState(true);

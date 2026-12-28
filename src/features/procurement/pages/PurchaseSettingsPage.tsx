@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../../lib/api';
+import { useCan } from '../../../stores/authStore';
 import {
   Settings,
   Save,
@@ -24,6 +25,7 @@ type PurchaseSettingsForm = {
 };
 
 export const PurchaseSettingsPage: React.FC = () => {
+  const may = useCan();
   const t = useP();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -168,14 +170,14 @@ export const PurchaseSettingsPage: React.FC = () => {
           </p>
         </div>
 
-        <button
+        {may('purchase.settings') && <button
           onClick={handleSave}
           disabled={saving}
           className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold transition shadow-sm disabled:opacity-50"
         >
           <Save className="w-4 h-4" />
           {saving ? t('Saving...') : t('Save Configuration')}
-        </button>
+        </button>}
       </div>
 
       {successMsg && (
@@ -185,7 +187,7 @@ export const PurchaseSettingsPage: React.FC = () => {
         </div>
       )}
 
-      <form onSubmit={handleSave} className="space-y-6">
+      <form onSubmit={handleSave}><fieldset disabled={!may('purchase.settings')} className="space-y-6">
         {/* Section 11: Multi-Tier Approval Rules */}
         <div className="bg-white dark:bg-navy-800 p-6 rounded-xl border border-slate-200 dark:border-navy-700 shadow-sm space-y-4">
           <div className="flex justify-between items-center">
@@ -195,14 +197,14 @@ export const PurchaseSettingsPage: React.FC = () => {
                 {t('Multi-Tier PO Approval Thresholds (FRD Section 11)')}
               </h2>
             </div>
-            <button
+            {may('purchase.settings') && <button
               type="button"
               onClick={handleAddTier}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-indigo-200 text-indigo-600 dark:border-indigo-800 dark:text-indigo-400 hover:bg-indigo-50 rounded-lg text-xs font-semibold"
             >
               <Plus className="w-3.5 h-3.5" />
               {t('Add Threshold Tier')}
-            </button>
+            </button>}
           </div>
 
           <p className="text-xs text-slate-500 dark:text-navy-400">
@@ -262,7 +264,7 @@ export const PurchaseSettingsPage: React.FC = () => {
                 </div>
 
                 <div className="col-span-1 text-right pt-4">
-                  {settings.approvalThresholds.length > 1 && (
+                  {settings.approvalThresholds.length > 1 && may('purchase.settings') && (
                     <button
                       type="button"
                       onClick={() => handleRemoveTier(idx)}
@@ -497,7 +499,7 @@ export const PurchaseSettingsPage: React.FC = () => {
             </div>
           </div>
         </div>
-      </form>
+      </fieldset></form>
     </div>
   );
 };

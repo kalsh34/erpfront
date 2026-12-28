@@ -7,7 +7,7 @@ import { FormField } from '../../components/ui/FormField';
 import { Select } from '../../components/ui/Select';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
-import { useAuthStore, can } from '../../stores/authStore';
+import { useCan } from '../../stores/authStore';
 import { marketing, apiError } from './api';
 import {
   CATEGORY_LABELS,
@@ -68,8 +68,7 @@ const toForm = (role: ServiceRole): RoleForm => ({
 });
 
 export default function ServiceRolesPage() {
-  const user = useAuthStore((s) => s.user);
-  const canWrite = user ? can(user.permissions, 'service.manage', 'proforma.issue') : false;
+  const canWrite = useCan()('proforma.role');
 
   const [rows, setRows] = useState<ServiceRole[]>([]);
   const [loading, setLoading] = useState(true);

@@ -1,13 +1,16 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';import api, { getApiBaseUrl } from '../../lib/api';
 import { downloadReport } from '../payroll-shared/export';
 import { fullName } from '../../lib/personName';
+import { useCan } from '../../stores/authStore';
 import ContractList from '../contracts/ContractList';
 import EmployeeFormModal from './EmployeeFormModal';
 import GuardImportModal from '../guards/GuardImportModal';
 import { FileSpreadsheet } from 'lucide-react';
-import { InfoTooltip } from '../../components/ui';
-import { useT, useLang, formatDate, getMonthNames } from '../../i18n';
+import { InfoTooltip, Modal } from '../../components/ui';
+import { useT, useLang } from '../../i18n';
+import { useUIStore } from '../../stores/uiStore';
+import { calendarDateText } from '../../components/ui';
 import type { DictKey } from '../../i18n';
 
 interface Employee {
@@ -18,6 +21,10 @@ interface Employee {
   lastName: string;
   category: string;
   status: string;
+  guarantorCount?: number;
+  verifiedGuarantorCount?: number;
+  hasVerifiedGuarantor?: boolean;
+  hasActiveContract?: boolean;
   phone?: string;
   email?: string;
   gender?: string;
@@ -82,14 +89,8 @@ const categoryChip: Record<string, string> = {
   OFFICE_STAFF: 'bg-slate-100 text-slate-800 border border-slate-200 dark:bg-navy-800 dark:text-slate-200 dark:border-navy-700',
 };
 
-const tabs: DictKey[] = ['tabDirectory', 'tabGuarantor', 'tabContract', 'tabAttendance', 'tabPerformance'];
-
-interface AttendanceSummary {
-  employee: { _id: string; firstName: string; lastName: string; employeeCode: string; department?: string };
-  counts: Record<string, number>;
-  payableDays: number;
-  totalDaysInMonth: number;
-}
+// Attendance tab is removed from HR for now.
+const tabs: DictKey[] = ['tabDirectory', 'tabGuarantor', 'tabContract', 'tabPerformance'];
 
 interface PerfRecord {
   _id: string;
@@ -103,7 +104,7 @@ interface PerfStats {
 }
 
 const TAB_MAP: Record<string, number> = {
-  directory: 0, guarantor: 1, contract: 2, attendance: 3, performance: 4,
+  directory: 0, guarantor: 1, contract: 2, performance: 3,
 };
 
 /* Shared themed class strings for this module. */
@@ -130,22 +131,43 @@ const STATUS_KEYS: Record<string, DictKey> = {
   EXPIRED: 'statusExpired',
 };
 
+/** The right that opens each tab: employees, guarantors, contracts, performance. */
+const TAB_NEEDS = ['employee.read', 'guarantor.read', 'contract.read', 'performance.read'];
+
 export default function EmployeeList() {
   const t = useT();
+  const may = useCan();
   const lang = useLang();
+  const calendar = useUIStore((s) => s.calendar);
   const [searchParams] = useSearchParams();
   const initialTab = TAB_MAP[searchParams.get('tab') || ''] ?? 0;
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const requestSeq = useRef(0);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || '');
+  const [departmentFilter, setDepartmentFilter] = useState(searchParams.get('department') || '');
+  const [positionFilter, setPositionFilter] = useState('');
+  const [joinedFrom, setJoinedFrom] = useState('');
+  const [joinedTo, setJoinedTo] = useState('');
+  const [contractStatus, setContractStatus] = useState('');
+  const [guarantorStatus, setGuarantorStatus] = useState('');
+  const [siteFilter, setSiteFilter] = useState('');
+  const [companyFilter, setCompanyFilter] = useState('');
+  const [sortBy, setSortBy] = useState('createdAt');
+  const [sortOrder, setSortOrder] = useState('desc');
+  const [lookups, setLookups] = useState<{ departments: any[]; sites: any[]; companies: any[] }>({ departments: [], sites: [], companies: [] });
+  const [querySearch, setQuerySearch] = useState(searchParams.get('search') || '');
   const [activeTab, setActiveTab] = useState(initialTab);
 
   const [stats, setStats] = useState({ total: 0, guards: 0, staff: 0, onLeave: 0, newThisMonth: 0 });
   const [analytics, setAnalytics] = useState<EmployeeAnalytics | null>(null);
+  const [analyticsError, setAnalyticsError] = useState(false);
 
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -164,28 +186,63 @@ export default function EmployeeList() {
 
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showDuplicates, setShowDuplicates] = useState(false);
+  const [dupLoading, setDupLoading] = useState(false);
+  const [dupError, setDupError] = useState('');
+  const [dupGroups, setDupGroups] = useState<any[]>([]);
+  const [dupSummary, setDupSummary] = useState({ totalGroups: 0, flaggedEmployees: 0, scannedEmployees: 0 });
+  const [dupReason, setDupReason] = useState('');
+  const [dupCategory, setDupCategory] = useState('');
+  const [dupSearch, setDupSearch] = useState('');
   const [statusTarget, setStatusTarget] = useState<Employee | null>(null);
   const [newStatus, setNewStatus] = useState('');
   const [statusReason, setStatusReason] = useState('');
   const [statusError, setStatusError] = useState('');
   const [changingStatus, setChangingStatus] = useState(false);
 
-  useEffect(() => { fetchEmployees(); }, [page, search, roleFilter, statusFilter]);
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(querySearch), 300);
+    return () => clearTimeout(timer);
+  }, [querySearch]);
+
+  useEffect(() => {
+    api.get('/departments').then((r) => setLookups((p) => ({ ...p, departments: r.data.data || [] }))).catch(() => {});
+    api.get('/sites', { params: { limit: 1000 } }).then((r) => setLookups((p) => ({ ...p, sites: r.data.data || [] }))).catch(() => {});
+    api.get('/companies', { params: { limit: 1000 } }).then((r) => setLookups((p) => ({ ...p, companies: r.data.data || [] }))).catch(() => {});
+  }, []);
+
+  useEffect(() => { fetchEmployees(); }, [page, search, roleFilter, statusFilter, departmentFilter, positionFilter, joinedFrom, joinedTo, contractStatus, guarantorStatus, siteFilter, companyFilter, sortBy, sortOrder]);
 
   const fetchEmployees = async () => {
+    const seq = ++requestSeq.current;
     setLoading(true);
+    setError('');
     try {
-      const params: any = { page, limit: 20 };
+      const params: any = { page, limit: 20, sortBy, sortOrder };
       if (search) params.search = search;
       if (roleFilter) params.category = roleFilter;
       if (statusFilter) params.status = statusFilter;
-      const res = await api.get('/employees', { params });
-      setEmployees(res.data.data);
-      setTotalPages(res.data.pagination.totalPages);
+      if (departmentFilter) params.department = departmentFilter;
+      if (positionFilter.trim()) params.position = positionFilter.trim();
+      if (joinedFrom) params.joinedFrom = joinedFrom;
+      if (joinedTo) params.joinedTo = joinedTo;
+      if (contractStatus) params.contractStatus = contractStatus;
+      if (guarantorStatus) params.guarantorStatus = guarantorStatus;
+      if (siteFilter) params.siteId = siteFilter;
+      if (companyFilter) params.companyId = companyFilter;
+      const [res, analyticsRes] = await Promise.all([
+        api.get('/employees', { params }),
+        api.get('/employees/analytics/summary', { params: { months: 6 } }).catch(() => null),
+      ]);
+      if (seq !== requestSeq.current) return;
+      setEmployees(res.data.data || []);
+      setTotalPages(res.data.pagination?.totalPages || 1);
+      setTotal(res.data.pagination?.total || 0);
+      if (page > (res.data.pagination?.totalPages || 1)) setPage(res.data.pagination?.totalPages || 1);
 
-      const analyticsRes = await api.get('/employees/analytics/summary', { params: { months: 6 } }).catch(() => null);
       const a: EmployeeAnalytics | null = analyticsRes?.data?.data || null;
       setAnalytics(a);
+      setAnalyticsError(!a);
       if (a) {
         setStats({
           total: a.total,
@@ -195,11 +252,66 @@ export default function EmployeeList() {
           newThisMonth: a.trend?.length > 0 ? a.trend[a.trend.length - 1].newHires : 0,
         });
       }
-    } catch (error) {
-      console.error('Error fetching employees:', error);
+    } catch (err: any) {
+      if (seq !== requestSeq.current) return;
+      setEmployees([]);
+      setAnalytics(null);
+      setAnalyticsError(true);
+      setTotal(0);
+      setTotalPages(1);
+      setError(err.response?.data?.message || 'Could not load employees. Check the filters and try again.');
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
+  };
+
+  const fetchDuplicates = async () => {
+    setDupLoading(true);
+    setDupError('');
+    try {
+      // Server-side filtering: send the active filters to the scan endpoint.
+      const params: any = {};
+      if (dupReason) params.reason = dupReason;
+      if (dupCategory) params.category = dupCategory;
+      if (dupSearch.trim()) params.search = dupSearch.trim();
+      const res = await api.get('/employees/duplicates/scan', { params });
+      const data = res.data?.data || {};
+      setDupGroups(data.groups || []);
+      setDupSummary({
+        totalGroups: data.totalGroups || 0,
+        flaggedEmployees: data.flaggedEmployees || 0,
+        scannedEmployees: data.scannedEmployees || 0,
+      });
+    } catch (e: any) {
+      setDupError(e.response?.data?.message || t('duplicateLoadError'));
+      setDupGroups([]);
+    } finally {
+      setDupLoading(false);
+    }
+  };
+
+  const openDuplicates = () => {
+    setShowDuplicates(true);
+  };
+
+  // Re-run the server-side scan when a filter changes (short debounce for typing).
+  useEffect(() => {
+    if (!showDuplicates) return;
+    const timer = setTimeout(() => { fetchDuplicates(); }, 250);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showDuplicates, dupReason, dupCategory, dupSearch]);
+
+  const duplicateReasonLabel = (reason: string): string => {
+    const keys: Record<string, DictKey> = {
+      name: 'duplicateReasonName',
+      phone: 'duplicateReasonPhone',
+      accountNumber: 'duplicateReasonAccountNumber',
+      email: 'duplicateReasonEmail',
+      guarantorPhone: 'duplicateReasonGuarantorPhone',
+      guarantorName: 'duplicateReasonGuarantorName',
+    };
+    return keys[reason] ? t(keys[reason]) : reason;
   };
 
   const openFormModal = (emp?: Employee | null) => {
@@ -241,6 +353,21 @@ export default function EmployeeList() {
   };
 
   const statusOptions = ['ACTIVE', 'CONTRACTED', 'INACTIVE', 'ON_LEAVE', 'TERMINATED'];
+
+  const activeFilterChips = [
+    search.trim() && `Search: ${search.trim()}`, roleFilter && `Role: ${roleFilter}`,
+    statusFilter && `Status: ${statusFilter}`, departmentFilter && `Department: ${departmentFilter}`,
+    positionFilter.trim() && `Position: ${positionFilter.trim()}`, joinedFrom && `Hired from: ${joinedFrom}`, joinedTo && `Hired to: ${joinedTo}`,
+    contractStatus && `Contract: ${contractStatus === 'NONE' ? 'No contract' : contractStatus}`,
+    guarantorStatus && `Guarantor: ${guarantorStatus.replace('_', ' ')}`,
+    companyFilter && `Company: ${lookups.companies.find((c: any) => c._id === companyFilter)?.name || 'selected'}`,
+    siteFilter && `Home site: ${lookups.sites.find((s: any) => s._id === siteFilter)?.siteName || 'selected'}`,
+  ].filter((value): value is string => !!value);
+
+  const resetEmployeeFilters = () => {
+    setQuerySearch(''); setSearch(''); setRoleFilter(''); setStatusFilter(''); setDepartmentFilter(''); setPositionFilter('');
+    setJoinedFrom(''); setJoinedTo(''); setContractStatus(''); setGuarantorStatus(''); setSiteFilter(''); setCompanyFilter(''); setSortBy('createdAt'); setSortOrder('desc'); setPage(1);
+  };
 
   const fileUrl = (path: string) => `${getApiBaseUrl()}${path.startsWith('/') ? '' : '/'}${path}`;
 
@@ -286,7 +413,7 @@ export default function EmployeeList() {
       {/* Tabs */}
       <div className="flex gap-1 border-b border-line items-center justify-between" data-tour="emp-tabs">
         <div className="flex gap-1 overflow-x-auto" data-tour="emp-toolbar">
-          {tabs.map((tab, i) => (
+          {tabs.map((tab, i) => may(TAB_NEEDS[i]) && (
             <button
               key={tab}
               onClick={() => setActiveTab(i)}
@@ -300,7 +427,7 @@ export default function EmployeeList() {
             </button>
           ))}
         </div>
-        {activeTab === 0 && (
+        {activeTab === 0 && may('employee.create') && (
           <button
             onClick={() => openFormModal()}
             className="h-9 px-4 flex items-center gap-2 rounded-lg bg-primary-600 text-white text-xs font-semibold hover:bg-primary-700 transition-colors shadow-xs shrink-0"
@@ -311,35 +438,34 @@ export default function EmployeeList() {
         )}
       </div>
 
-      {activeTab === 2 ? (
+      {activeTab === 2 && may('contract.read') ? (
         <ContractList />
-      ) : activeTab === 1 ? (
+      ) : activeTab === 1 && may('guarantor.read') ? (
         <GuarantorTab />
-      ) : activeTab === 3 ? (
-        <AttendanceTab />
-      ) : activeTab === 4 ? (
+      ) : activeTab === 3 && may('performance.read') ? (
         <PerformanceTab />
       ) : (
       <>
       {/* Summary Badges */}
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-subtle text-xs font-medium text-ink">
-          {t('totalBadge', { count: (analytics?.total ?? stats.total).toLocaleString() })}
+          {t('totalBadge', { count: analyticsError ? '—' : (analytics?.total ?? stats.total).toLocaleString() })}
         </span>
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-success-subtle text-xs font-medium text-success-text">
-          {t('activeBadge', { count: analytics?.activeTotal ?? 0 })}
+          {t('activeBadge', { count: analyticsError ? '—' : (analytics?.activeTotal ?? 0) })}
         </span>
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-subtle border border-line text-xs font-medium text-muted">
-          {t('inactiveBadge', { count: analytics?.inactiveTotal ?? 0 })}
+          {t('inactiveBadge', { count: analyticsError ? '—' : (analytics?.inactiveTotal ?? 0) })}
         </span>
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-warning-subtle text-xs font-medium text-warning-text">
-          {t('onLeaveBadge', { count: stats.onLeave })}
+          {t('onLeaveBadge', { count: analyticsError ? '—' : stats.onLeave })}
         </span>
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-info-subtle text-xs font-medium text-info-text">
-          {t('newThisMonthBadge', { count: stats.newThisMonth })}
+          {t('newThisMonthBadge', { count: analyticsError ? '—' : stats.newThisMonth })}
         </span>
         <InfoTooltip content={t('directoryNote')} />
       </div>
+      {analyticsError && <p role="status" className="text-xs text-warning-text">Workforce summary is unavailable right now. The directory uses the filtered employee list only.</p>}
 
       {/* Filters + Add Button */}
       <div className="flex flex-wrap items-center gap-3">
@@ -349,9 +475,9 @@ export default function EmployeeList() {
           </svg>
           <input
             type="text"
-            placeholder={t('searchNameOrId')}
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            placeholder="Search name, code, phone or email"
+            value={querySearch}
+            onChange={(e) => { setQuerySearch(e.target.value); setPage(1); }}
             className={inputCls}
           />
         </div>
@@ -371,28 +497,64 @@ export default function EmployeeList() {
           onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
           className={selectCls}
         >
-          <option value="">{t('activeStatusFilter')}</option>
+          <option value="">All statuses</option>
           {statusOptions.map((s) => (
             <option key={s} value={s}>{t(STATUS_KEYS[s] ?? 'status')}</option>
           ))}
         </select>
 
+        <select value={departmentFilter} onChange={(e) => { setDepartmentFilter(e.target.value); setPage(1); }} className={selectCls}>
+          <option value="">All departments</option>
+          {lookups.departments.map((d: any) => <option key={d._id} value={d.name}>{d.name}</option>)}
+        </select>
+        <input type="text" aria-label="Position" placeholder="Position" value={positionFilter} onChange={(e) => { setPositionFilter(e.target.value); setPage(1); }} className={selectCls} />
+        <input type="date" aria-label="Hire date from" value={joinedFrom} onChange={(e) => { setJoinedFrom(e.target.value); setPage(1); }} className={selectCls} />
+        <input type="date" aria-label="Hire date to" value={joinedTo} onChange={(e) => { setJoinedTo(e.target.value); setPage(1); }} className={selectCls} />
+        <select value={contractStatus} onChange={(e) => { setContractStatus(e.target.value); setPage(1); }} className={selectCls}>
+          <option value="">Any contract</option><option value="ACTIVE">Active contract</option><option value="EXPIRED">Expired contract</option><option value="TERMINATED">Terminated contract</option><option value="NONE">No contract</option>
+        </select>
+        <select value={guarantorStatus} onChange={(e) => { setGuarantorStatus(e.target.value); setPage(1); }} className={selectCls}>
+          <option value="">Any guarantor</option><option value="VERIFIED">Verified</option><option value="PENDING">Pending</option><option value="REJECTED">Rejected</option><option value="MISSING">Missing</option><option value="MISSING_DOCUMENTS">Missing documents</option>
+        </select>
+        <select value={companyFilter} onChange={(e) => { setCompanyFilter(e.target.value); setPage(1); }} className={selectCls}>
+          <option value="">All companies</option>{lookups.companies.map((c: any) => <option key={c._id} value={c._id}>{c.name}</option>)}
+        </select>
+        <select value={siteFilter} onChange={(e) => { setSiteFilter(e.target.value); setPage(1); }} className={selectCls}>
+          <option value="">All home sites</option>{lookups.sites.map((s: any) => <option key={s._id} value={s._id}>{s.siteName}</option>)}
+        </select>
+        <select aria-label="Sort employees" value={sortBy} onChange={(e) => { setSortBy(e.target.value); setPage(1); }} className={selectCls}>
+          <option value="createdAt">Sort: newest</option><option value="name">Sort: name</option><option value="employeeCode">Sort: employee code</option>
+          <option value="joinDate">Sort: join date</option><option value="status">Sort: status</option>
+        </select>
+        <button type="button" aria-label="Toggle sort direction" onClick={() => { setSortOrder((o) => o === 'asc' ? 'desc' : 'asc'); setPage(1); }} className="h-10 px-3 rounded-lg border border-line text-sm text-ink hover:bg-subtle">{sortOrder === 'asc' ? 'Ascending' : 'Descending'}</button>
+        <button type="button" className="h-10 px-3 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700" onClick={() => { setPage(1); fetchEmployees(); }}>Apply filters</button>
+        {activeFilterChips.length > 0 && <button type="button" className="h-10 px-3 rounded-lg border border-line text-sm" onClick={resetEmployeeFilters}>Reset filters</button>}
         <div className="flex-1" />
 
         <button
+          onClick={openDuplicates}
+          className="h-10 px-4 flex items-center gap-2 rounded-lg border border-warning-line bg-warning-subtle text-warning-text text-sm font-semibold hover:brightness-95 transition-colors"
+        >
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /></svg>
+          <span>{t('duplicateFindButton')}</span>
+        </button>
+
+        {may('employee.import', 'guard.register') && <button
           onClick={() => setShowImportModal(true)}
           className="h-10 px-4 flex items-center gap-2 rounded-lg border border-primary-500/30 bg-primary-50 dark:bg-primary-950/40 text-primary-700 dark:text-primary-300 text-sm font-semibold hover:bg-primary-100 dark:hover:bg-primary-900/50 transition-colors shadow-sm"
         >
           <FileSpreadsheet className="w-4 h-4 text-primary-600" />
           <span>{lang === 'am' ? 'ከ Excel አስገባ' : 'Import Excel'}</span>
-        </button>
+        </button>}
 
-        <button
+        {may('employee.export') && <button
           onClick={async () => {
             // Export must go through the authenticated axios client: window.open
             // cannot send the JWT Authorization header, so the API returned 401.
             try {
-              await downloadReport('/employees/export', `employees-${new Date().toISOString().split('T')[0]}.csv`);
+              const p = new URLSearchParams();
+              for (const [key, value] of Object.entries({ category: roleFilter, status: statusFilter, search, department: departmentFilter, position: positionFilter, joinedFrom, joinedTo, contractStatus, guarantorStatus, companyId: companyFilter, siteId: siteFilter })) if (value) p.set(key, value);
+              await downloadReport(`/employees/export?${p.toString()}`, `employees-${new Date().toISOString().split('T')[0]}.csv`);
             } catch (err: any) {
               alert(err?.response?.data?.message || err?.message || 'Export failed');
             }
@@ -401,21 +563,36 @@ export default function EmployeeList() {
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
           {t('exportCsv')}
-        </button>
+        </button>}
       </div>
+
+      {activeFilterChips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2" aria-label="Active employee filters">
+          {activeFilterChips.map((chip) => (
+            <span key={chip} className="rounded-full border border-primary-200 bg-primary-50 px-3 py-1 text-xs text-primary-700 dark:border-primary-900 dark:bg-primary-950/40 dark:text-primary-300">{chip}</span>
+          ))}
+        </div>
+      )}
 
       {/* Employee Table */}
       <div className="bg-surface rounded-xl border border-line overflow-hidden">
-          <div className="px-6 py-4 border-b border-line">
+          <div className="px-6 py-4 border-b border-line flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base font-semibold text-ink">{t('workforceDirectory')}</h3>
+            {!loading && !error && <span className="text-xs text-muted">{total.toLocaleString()} matching employee{total === 1 ? '' : 's'}</span>}
           </div>
 
           {loading ? (
             <div className="flex items-center justify-center py-20">{spinner}</div>
+          ) : error ? (
+            <div role="alert" className="py-16 px-6 text-center">
+              <p className="text-sm font-medium text-danger-text">{error}</p>
+              <button type="button" onClick={fetchEmployees} className="mt-3 h-9 px-4 rounded-lg border border-line text-sm font-medium text-ink hover:bg-subtle">Retry</button>
+            </div>
           ) : employees.length === 0 ? (
             <div className="py-20 text-center">
               <svg className="w-12 h-12 mx-auto text-line-strong mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-              <p className="text-sm text-muted">{t('noEmployees')}</p>
+              <p className="text-sm text-muted">{activeFilterChips.length > 0 ? 'No employees match these filters.' : t('noEmployees')}</p>
+              {activeFilterChips.length > 0 && <button type="button" onClick={resetEmployeeFilters} className="mt-2 text-sm font-medium text-primary-600 hover:underline">Reset filters</button>}
             </div>
           ) : (
             <>
@@ -427,12 +604,17 @@ export default function EmployeeList() {
                       <th className={thCls}>{t('fullName')}</th>
                       <th className={thCls}>{t('roleType')}</th>
                       <th className={thCls}>{t('status')}</th>
+                      <th className={thCls}>{t('requirementsCol')}</th>
                       <th className={thCls}>{t('joinDate')}</th>
                       <th className={thR}>{t('actions')}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {employees.map((emp) => (
+                    {employees.map((emp) => {
+                      const noGuarantor = emp.guarantorCount === 0;
+                      const notVerified = (emp.guarantorCount ?? 0) > 0 && emp.hasVerifiedGuarantor === false;
+                      const noActiveContract = emp.hasActiveContract === false;
+                      return (
                       <tr key={emp._id} className="border-b border-line hover:bg-surface-hover transition-colors">
                         <td className="px-6 py-4">
                           <span className="font-mono text-sm font-medium text-primary-600 dark:text-primary-400">{emp.employeeCode}</span>
@@ -460,20 +642,46 @@ export default function EmployeeList() {
                             {t(STATUS_KEYS[emp.status] ?? 'status')}
                           </span>
                         </td>
+                        <td className="px-6 py-4">
+                          {noGuarantor || notVerified || noActiveContract ? (
+                            <div className="flex flex-wrap gap-1.5">
+                              {noGuarantor && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-warning-subtle text-warning-text border border-warning-line">
+                                  {t('badgeNoGuarantor')}
+                                </span>
+                              )}
+                              {notVerified && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-info-subtle text-info-text border border-info-line">
+                                  {t('badgeGuarantorNotVerified')}
+                                </span>
+                              )}
+                              {noActiveContract && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-danger-subtle text-danger-text border border-danger-line">
+                                  {t('badgeNoActiveContract')}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-subtext">—</span>
+                          )}
+                        </td>
                         <td className={tdMuted}>
-                          {emp.joinDate ? formatDate(lang, emp.joinDate) : emp.hireDate ? formatDate(lang, emp.hireDate) : '—'}
+                          {emp.joinDate ? calendarDateText(emp.joinDate, calendar, lang) : emp.hireDate ? calendarDateText(emp.hireDate, calendar, lang) : '—'}
                         </td>
                         <td className="px-6 py-4 text-right whitespace-nowrap">
                           <button onClick={() => handleView(emp)} className="text-sm font-medium text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-300 hover:underline">
                             {t('view')}
                           </button>
-                          <span className="text-line-strong mx-2">|</span>
-                          <button onClick={() => openStatusModal(emp)} className="text-sm font-medium text-warning-text hover:underline">
-                            {t('status')}
-                          </button>
+                          {may('employee.status') && <>
+                            <span className="text-line-strong mx-2">|</span>
+                            <button onClick={() => openStatusModal(emp)} className="text-sm font-medium text-warning-text hover:underline">
+                              {t('status')}
+                            </button>
+                          </>}
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -487,7 +695,7 @@ export default function EmployeeList() {
                 >
                   {t('previous')}
                 </button>
-                <span className="text-sm text-muted">{t('page')} {page} {t('of')} {totalPages}</span>
+                <span className="text-sm text-muted">{t('page')} {page} {t('of')} {totalPages} · {total.toLocaleString()} employees</span>
                 <button
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   disabled={page >= totalPages}
@@ -535,27 +743,27 @@ export default function EmployeeList() {
                   </span>
                   {selectedEmployee.status === 'TERMINATED' && selectedEmployee.terminationDate && (
                     <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-danger-subtle text-danger-text border border-danger-line">
-                      {t('terminatedOn', { date: formatDate(lang, selectedEmployee.terminationDate) })}
+                      {t('terminatedOn', { date: calendarDateText(selectedEmployee.terminationDate, calendar, lang) })}
                     </span>
                   )}
                 </div>
 
                 <div className="flex gap-3">
-                  <button onClick={() => openFormModal(selectedEmployee)}
+                  {may('employee.update') && <button onClick={() => openFormModal(selectedEmployee)}
                     className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 transition-colors">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                     {t('edit')}
-                  </button>
-                  <button onClick={() => openStatusModal(selectedEmployee)}
+                  </button>}
+                  {may('employee.status') && <button onClick={() => openStatusModal(selectedEmployee)}
                     className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-warning-line text-warning-text text-sm font-medium hover:bg-warning-subtle transition-colors">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg>
                     {t('status')}
-                  </button>
-                  <button onClick={handleDelete} disabled={deleting}
+                  </button>}
+                  {may('employee.delete') && <button onClick={handleDelete} disabled={deleting}
                     className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-danger-line text-danger-text text-sm font-medium hover:bg-danger-subtle transition-colors disabled:opacity-50">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                     {deleting ? t('deleting') : t('delete')}
-                  </button>
+                  </button>}
                 </div>
 
                 {/* Status History */}
@@ -574,7 +782,7 @@ export default function EmployeeList() {
                           <div className="pb-1">
                             <p className="font-semibold text-ink">{t(STATUS_KEYS[h.from] ?? 'status')} → {t(STATUS_KEYS[h.to] ?? 'status')}</p>
                             <p className="text-muted mt-0.5">{h.reason}</p>
-                            <p className="text-subtext mt-0.5">{h.changedAt ? formatDate(lang, h.changedAt) : ''}</p>
+                            <p className="text-subtext mt-0.5">{h.changedAt ? calendarDateText(h.changedAt, calendar, lang) : ''}</p>
                           </div>
                         </div>
                       ))}
@@ -591,7 +799,7 @@ export default function EmployeeList() {
                       { label: t('phone'), value: selectedEmployee.phone || '—' },
                       { label: t('email'), value: selectedEmployee.email || '—' },
                       { label: t('gender'), value: selectedEmployee.gender || '—' },
-                      { label: t('dateOfBirth'), value: selectedEmployee.dateOfBirth ? formatDate(lang, selectedEmployee.dateOfBirth) : '—' },
+                      { label: t('dateOfBirth'), value: selectedEmployee.dateOfBirth ? calendarDateText(selectedEmployee.dateOfBirth, calendar, lang) : '—' },
                     ].map((f) => (
                       <div key={f.label}>
                         <p className="text-[11px] text-subtext uppercase tracking-wider">{f.label}</p>
@@ -614,7 +822,7 @@ export default function EmployeeList() {
                       { label: t('employeeId'), value: selectedEmployee.employeeCode },
                       { label: t('department'), value: selectedEmployee.department || '—' },
                       { label: t('position'), value: selectedEmployee.position || '—' },
-                      { label: t('joinDate'), value: (selectedEmployee as any).joinDate ? formatDate(lang, (selectedEmployee as any).joinDate) : selectedEmployee.hireDate ? formatDate(lang, selectedEmployee.hireDate) : '—' },
+                      { label: t('joinDate'), value: (selectedEmployee as any).joinDate ? calendarDateText((selectedEmployee as any).joinDate, calendar, lang) : selectedEmployee.hireDate ? calendarDateText(selectedEmployee.hireDate, calendar, lang) : '—' },
                       { label: t('category'), value: t(categoryLabels[selectedEmployee.category] ?? 'employee') },
                       { label: t('status'), value: t(STATUS_KEYS[selectedEmployee.status] ?? 'status') },
                     ].map((f) => (
@@ -627,7 +835,7 @@ export default function EmployeeList() {
                 </div>
 
                 {/* Compensation — taken from the ACTIVE CONTRACT (the source of truth for pay) */}
-                {(() => {
+                {may('contract.read') && (() => {
                   const c = detail?.contract;
                   const isGuard = selectedEmployee.category === 'GUARD';
                   const money = (n?: number) => (n != null && n !== 0 ? `ETB ${Number(n).toLocaleString()}` : '—');
@@ -679,7 +887,7 @@ export default function EmployeeList() {
                                 </span>
                                 <span className="font-medium text-ink">
                                   → ETB {Number(h.current?.wage ?? 0).toLocaleString()}
-                                  <span className="text-subtext ml-1.5">{h.effectiveFrom ? formatDate(lang, h.effectiveFrom) : ''}</span>
+                                  <span className="text-subtext ml-1.5">{h.effectiveFrom ? calendarDateText(h.effectiveFrom, calendar, lang) : ''}</span>
                                 </span>
                               </div>
                             ))}
@@ -735,7 +943,7 @@ export default function EmployeeList() {
                             <svg className="w-4 h-4 text-primary-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                             <div className="flex-1 min-w-0">
                               <p className="text-sm font-medium text-ink truncate">{d.title || d.fileName}</p>
-                              {d.uploadedAt && <p className="text-[10px] text-subtext">{formatDate(lang, d.uploadedAt)}</p>}
+                              {d.uploadedAt && <p className="text-[10px] text-subtext">{calendarDateText(d.uploadedAt, calendar, lang)}</p>}
                             </div>
                             <svg className="w-4 h-4 text-muted flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
                           </a>
@@ -789,7 +997,7 @@ export default function EmployeeList() {
                       <div>
                         <p className="text-[11px] text-danger-text opacity-70 uppercase tracking-wider">{t('terminationDateCol')}</p>
                         <p className="text-sm font-medium text-ink mt-0.5">
-                          {selectedEmployee.terminationDate ? formatDate(lang, selectedEmployee.terminationDate) : '—'}
+                          {selectedEmployee.terminationDate ? calendarDateText(selectedEmployee.terminationDate, calendar, lang) : '—'}
                         </p>
                       </div>
                       <div>
@@ -801,7 +1009,7 @@ export default function EmployeeList() {
                 )}
 
                 {/* Guarantor Quick Link */}
-                <Link to={`/employees/${selectedEmployee._id}/guarantor`}
+                {may('guarantor.read') && <Link to={`/employees/${selectedEmployee._id}/guarantor`}
                   className="flex items-center gap-3 p-4 bg-primary-500/10 rounded-xl border border-primary-500/20 hover:bg-primary-500/15 transition-colors">
                   <div className="w-10 h-10 rounded-lg bg-primary-100 dark:bg-primary-500/20 flex items-center justify-center">
                     <svg className="w-5 h-5 text-primary-600 dark:text-primary-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
@@ -811,12 +1019,117 @@ export default function EmployeeList() {
                     <p className="text-xs text-primary-600 dark:text-primary-400">{t('guarantorManagementSub')}</p>
                   </div>
                   <svg className="w-4 h-4 text-primary-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-                </Link>
+                </Link>}
               </div>
             )}
           </div>
         </div>
       )}
+
+      {/* Duplicate check modal */}
+      <Modal
+        open={showDuplicates}
+        onClose={() => setShowDuplicates(false)}
+        title={t('duplicateCheckTitle')}
+        subtitle={t('duplicateCheckSubtitle')}
+        size="xl"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative flex-1 min-w-[200px]">
+              <svg className="absolute left-3 top-2.5 w-4 h-4 text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+              <input
+                type="text"
+                value={dupSearch}
+                onChange={(e) => setDupSearch(e.target.value)}
+                placeholder={t('duplicateSearchPlaceholder')}
+                className={inputCls}
+              />
+            </div>
+            <select value={dupReason} onChange={(e) => setDupReason(e.target.value)} className={selectCls} aria-label={t('duplicateReasonAll')}>
+              <option value="">{t('duplicateReasonAll')}</option>
+              <option value="name">{t('duplicateReasonName')}</option>
+              <option value="phone">{t('duplicateReasonPhone')}</option>
+              <option value="accountNumber">{t('duplicateReasonAccountNumber')}</option>
+              <option value="email">{t('duplicateReasonEmail')}</option>
+              <option value="guarantorPhone">{t('duplicateReasonGuarantorPhone')}</option>
+              <option value="guarantorName">{t('duplicateReasonGuarantorName')}</option>
+            </select>
+            <select value={dupCategory} onChange={(e) => setDupCategory(e.target.value)} className={selectCls} aria-label={t('duplicateFilterAllCategories')}>
+              <option value="">{t('duplicateFilterAllCategories')}</option>
+              <option value="GUARD">{t('guard')}</option>
+              <option value="OFFICE_STAFF">{t('officeStaff')}</option>
+            </select>
+            <button
+              type="button"
+              onClick={fetchDuplicates}
+              disabled={dupLoading}
+              className="h-10 px-4 rounded-lg border border-line bg-surface text-sm font-medium text-ink hover:bg-subtle disabled:opacity-50"
+            >
+              {t('duplicateRefresh')}
+            </button>
+          </div>
+
+          {dupError && (
+            <div className="bg-danger-subtle border border-danger-line text-danger-text px-4 py-3 rounded-xl text-sm">{dupError}</div>
+          )}
+
+          {!dupLoading && !dupError && (() => {
+            // The server already applied reason / category / search filters.
+            const groups = dupGroups || [];
+            return (
+              <>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="px-3 py-1 rounded-full bg-warning-subtle text-warning-text font-medium">{t('duplicateGroupsCount', { count: groups.length })}</span>
+                  <span className="px-3 py-1 rounded-full bg-subtle text-muted">{t('duplicateEmployeesFlagged', { count: dupSummary.flaggedEmployees })}</span>
+                </div>
+                {groups.length === 0 ? (
+                  <div className="py-12 text-center">
+                    <p className="text-sm font-semibold text-ink">{t('duplicateNoneTitle')}</p>
+                    <p className="text-xs text-muted mt-1">{t('duplicateNoneHint')}</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
+                    {groups.map((g: any) => (
+                      <div key={g.key} className="rounded-xl border border-line bg-surface overflow-hidden">
+                        <div className="px-4 py-2.5 bg-warning-subtle/60 border-b border-line flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-warning-subtle text-warning-text border border-warning-line">{duplicateReasonLabel(g.reason)}</span>
+                            <span className="text-xs font-medium text-ink">{g.value}</span>
+                          </div>
+                          <span className="text-[11px] text-muted">{g.employees.length}</span>
+                        </div>
+                        <div className="divide-y divide-line">
+                          {g.employees.map((e: any) => (
+                            <div key={e._id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <div>
+                                <span className="font-mono text-primary-600 font-medium">{e.employeeCode}</span>
+                                <span className="ml-2 font-medium text-ink">{e.fullName}</span>
+                                <span className="ml-2 text-muted">{t(categoryLabels[e.category] ?? 'employee')}</span>
+                              </div>
+                              <div className="text-muted flex flex-wrap gap-3">
+                                {e.phone && <span>{e.phone}</span>}
+                                {e.accountNumber && <span className="font-mono">{e.accountNumber}</span>}
+                                {e.email && <span>{e.email}</span>}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            );
+          })()}
+          {dupLoading && (
+            <div className="py-12 flex flex-col items-center gap-3 text-sm text-muted">
+              {spinner}
+              <span>{t('duplicateLoading')}</span>
+            </div>
+          )}
+        </div>
+      </Modal>
 
       {/* Create / Edit Employee Modal */}
       <EmployeeFormModal
@@ -895,43 +1208,46 @@ export default function EmployeeList() {
    GUARANTOR TAB
    ============================================================ */
 function GuarantorTab() {
+  const may = useCan();
   const t = useT();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [guarantorCounts, setGuarantorCounts] = useState<Record<string, number>>({});
+  const [guarantorSummary, setGuarantorSummary] = useState<Record<string, { guarantorCount: number; verifiedCount: number; hasVerifiedGuarantor: boolean }>>({});
 
   const fetchEmployees = useCallback(async () => {
     setLoading(true);
     try {
       const params: any = { limit: 200 };
       if (search) params.search = search;
-      const res = await api.get('/employees', { params });
-      const emps = res.data.data || [];
-      setEmployees(emps);
-
-      const counts: Record<string, number> = {};
-      await Promise.all(emps.map(async (emp: Employee) => {
-        try {
-          const gRes = await api.get(`/guarantors/employee/${emp._id}`);
-          counts[emp._id] = (gRes.data.data || []).length;
-        } catch { counts[emp._id] = 0; }
-      }));
-      setGuarantorCounts(counts);
+      // Employees and aggregated guarantor counts load in one request each (no per-employee loop).
+      const [empRes, summaryRes] = await Promise.all([
+        api.get('/employees', { params }),
+        api.get('/guarantors/summary'),
+      ]);
+      setEmployees(empRes.data.data || []);
+      const map: Record<string, { guarantorCount: number; verifiedCount: number; hasVerifiedGuarantor: boolean }> = {};
+      (summaryRes.data.data || []).forEach((s: any) => { map[s.employeeId] = s; });
+      setGuarantorSummary(map);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
   }, [search]);
 
   useEffect(() => { fetchEmployees(); }, [fetchEmployees]);
 
+  const countFor = (emp: Employee) => guarantorSummary[emp._id]?.guarantorCount ?? emp.guarantorCount ?? 0;
+  const hasVerifiedFor = (emp: Employee) => guarantorSummary[emp._id]?.hasVerifiedGuarantor ?? emp.hasVerifiedGuarantor ?? false;
+
   const filtered = employees.filter(emp => {
-    if (statusFilter === 'has_guarantor') return (guarantorCounts[emp._id] || 0) > 0;
-    if (statusFilter === 'no_guarantor') return (guarantorCounts[emp._id] || 0) === 0;
+    const count = countFor(emp);
+    if (statusFilter === 'has_guarantor') return count > 0;
+    if (statusFilter === 'no_guarantor') return count === 0;
+    if (statusFilter === 'not_verified') return count > 0 && !hasVerifiedFor(emp);
     return true;
   });
 
-  const withGuarantor = Object.values(guarantorCounts).filter(c => c > 0).length;
+  const withGuarantor = employees.filter((emp) => countFor(emp) > 0).length;
   const withoutGuarantor = employees.length - withGuarantor;
 
   return (
@@ -963,6 +1279,7 @@ function GuarantorTab() {
           <option value="">{t('allEmployees')}</option>
           <option value="has_guarantor">{t('withGuarantor')}</option>
           <option value="no_guarantor">{t('withoutGuarantor')}</option>
+          <option value="not_verified">{t('badgeGuarantorNotVerified')}</option>
         </select>
       </div>
 
@@ -989,7 +1306,8 @@ function GuarantorTab() {
               </thead>
               <tbody>
                 {filtered.map(emp => {
-                  const count = guarantorCounts[emp._id] || 0;
+                  const count = countFor(emp);
+                  const verified = hasVerifiedFor(emp);
                   return (
                     <tr key={emp._id} className="border-b border-line hover:bg-surface-hover transition-colors">
                       <td className="px-6 py-4">
@@ -1015,9 +1333,18 @@ function GuarantorTab() {
                       </td>
                       <td className="px-6 py-4 text-center">
                         {count > 0 ? (
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-success-subtle text-success-text border border-success-line">
-                            {t('onFileCount', { count })}
-                          </span>
+                          <>
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                              verified
+                                ? 'bg-success-subtle text-success-text border-success-line'
+                                : 'bg-warning-subtle text-warning-text border-warning-line'
+                            }`}>
+                              {t('onFileCount', { count })}
+                            </span>
+                            {!verified && (
+                              <span className="block text-[10px] text-warning-text mt-1">{t('badgeGuarantorNotVerified')}</span>
+                            )}
+                          </>
                         ) : (
                           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-warning-subtle text-warning-text border border-warning-line">
                             {t('none')}
@@ -1027,174 +1354,9 @@ function GuarantorTab() {
                       <td className="px-6 py-4 text-right">
                         <Link to={`/employees/${emp._id}/guarantor`}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-primary-600 dark:text-primary-400 hover:bg-primary-500/10 transition-colors">
-                          {count > 0 ? t('view') : t('addGuarantor')}
+                          {count > 0 || !may('guarantor.manage') ? t('view') : t('addGuarantor')}
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                         </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/* ============================================================
-   ATTENDANCE TAB
-   ============================================================ */
-function AttendanceTab() {
-  const t = useT();
-  const lang = useLang();
-  const [summaries, setSummaries] = useState<AttendanceSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [year, setYear] = useState(new Date().getFullYear());
-  const [month, setMonth] = useState(new Date().getMonth() + 1);
-  const [deptFilter, setDeptFilter] = useState('all');
-
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await api.get(`/staff-attendance/summary?year=${year}&month=${month}`);
-      setSummaries(res.data.data?.summaries || []);
-    } catch (e) { console.error(e); }
-    finally { setLoading(false); }
-  }, [year, month]);
-
-  useEffect(() => { fetchData(); }, [fetchData]);
-
-  const filtered = summaries.filter(s => {
-    const name = fullName(s.employee).toLowerCase();
-    const q = search.toLowerCase();
-    const matchSearch = !q || name.includes(q) || s.employee.employeeCode.toLowerCase().includes(q);
-    const matchDept = deptFilter === 'all' || s.employee.department === deptFilter;
-    return matchSearch && matchDept;
-  });
-
-  const presentToday = filtered.filter(s => s.counts.PRESENT > 0).length;
-  const lateCount = filtered.filter(s => s.counts.HALF_DAY > 0).length;
-  const absentCount = filtered.filter(s => s.counts.ABSENT > 0).length;
-  const onLeaveCount = filtered.filter(s => (s.counts.PAID_LEAVE || 0) + (s.counts.UNPAID_LEAVE || 0) + (s.counts.SICK_LEAVE || 0) > 0).length;
-
-  const departments = [...new Set(summaries.map(s => s.employee.department).filter(Boolean))].sort();
-
-  const prevMonth = () => { if (month === 1) { setMonth(12); setYear(y => y - 1); } else setMonth(m => m - 1); };
-  const nextMonth = () => { if (month === 12) { setMonth(1); setYear(y => y + 1); } else setMonth(m => m + 1); };
-
-  const months = getMonthNames(lang);
-
-  return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-4 gap-4">
-        <div className={statCardCls}>
-          <p className="text-xs text-subtext uppercase tracking-wide mb-1">{t('presentToday')}</p>
-          <p className="text-2xl font-bold text-ink">{presentToday}</p>
-          <p className="text-xs text-muted mt-0.5">{t('ofOfficeStaff', { count: summaries.length })}</p>
-        </div>
-        <div className={statCardCls}>
-          <p className="text-xs text-subtext uppercase tracking-wide mb-1">{t('late')}</p>
-          <p className="text-2xl font-bold text-ink">{lateCount}</p>
-          <p className="text-xs text-muted mt-0.5">{t('halfDayMarks')}</p>
-        </div>
-        <div className={statCardCls}>
-          <p className="text-xs text-subtext uppercase tracking-wide mb-1">{t('absent')}</p>
-          <p className="text-2xl font-bold text-ink">{absentCount}</p>
-          <p className="text-xs text-muted mt-0.5">{t('unexplained')}</p>
-        </div>
-        <div className={statCardCls}>
-          <p className="text-xs text-subtext uppercase tracking-wide mb-1">{t('statusOnLeave')}</p>
-          <p className="text-2xl font-bold text-ink">{onLeaveCount}</p>
-          <p className="text-xs text-muted mt-0.5">{t('approvedLeave')}</p>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-4">
-        <div className="relative flex-1 max-w-md">
-          <svg className="absolute left-3 top-2.5 w-4 h-4 text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-          <input type="text" placeholder={t('searchNameOrId')} value={search} onChange={e => setSearch(e.target.value)}
-            className={inputCls} />
-        </div>
-        <div className="flex items-center gap-2">
-          <button onClick={prevMonth} className="p-2 rounded-lg text-muted hover:text-ink hover:bg-subtle">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
-          </button>
-          <span className="text-sm font-medium text-ink min-w-[120px] text-center">{months[month - 1]} {year}</span>
-          <button onClick={nextMonth} className="p-2 rounded-lg text-muted hover:text-ink hover:bg-subtle">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-          </button>
-        </div>
-        <select value={deptFilter} onChange={e => setDeptFilter(e.target.value)} className={selectCls}>
-          <option value="all">{t('allDepartments')}</option>
-          {departments.map(d => <option key={d} value={d!}>{d}</option>)}
-        </select>
-      </div>
-
-      <div className="bg-surface rounded-xl border border-line overflow-hidden">
-        <div className="px-6 py-4 border-b border-line flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <h3 className="text-sm font-semibold text-ink">{t('staffAttendanceLog')}</h3>
-            <InfoTooltip content={t('staffAttendanceLogHint')} />
-          </div>
-        </div>
-        {loading ? (
-          <div className="flex justify-center py-12">{spinner}</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="bg-subtle border-b border-line">
-                  <th className={thCls}>{t('employee')}</th>
-                  <th className={thCls}>{t('department')}</th>
-                  <th className={thC}>{t('colPresent')}</th>
-                  <th className={thC}>{t('colAbsent')}</th>
-                  <th className={thC}>{t('colHalfDay')}</th>
-                  <th className={thC}>{t('colLeave')}</th>
-                  <th className={thC}>{t('colPayableDays')}</th>
-                  <th className={thC}>{t('status')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {filtered.length === 0 ? (
-                  <tr><td colSpan={8} className="px-6 py-12 text-center text-subtext text-sm">{t('noAttendanceData')}</td></tr>
-                ) : filtered.map(s => {
-                  const hasAbsence = s.counts.ABSENT > 0;
-                  const hasLeave = (s.counts.PAID_LEAVE || 0) + (s.counts.UNPAID_LEAVE || 0) + (s.counts.SICK_LEAVE || 0) > 0;
-                  const isHalfDay = s.counts.HALF_DAY > 0;
-                  let status = t('onTime');
-                  let statusColor = 'bg-success-subtle text-success-text';
-                  if (hasAbsence) { status = t('absent'); statusColor = 'bg-danger-subtle text-danger-text'; }
-                  else if (hasLeave) { status = t('onLeaveStatus'); statusColor = 'bg-info-subtle text-info-text'; }
-                  else if (isHalfDay) { status = t('late'); statusColor = 'bg-warning-subtle text-warning-text'; }
-
-                  return (
-                    <tr key={s.employee._id} className="hover:bg-surface-hover transition-colors">
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-primary-500 to-primary-700 flex items-center justify-center text-white text-sm font-semibold">
-                            {s.employee.firstName[0]}{s.employee.lastName[0]}
-                          </div>
-                          <div>
-                            <p className="text-sm font-medium text-ink">{fullName(s.employee)}</p>
-                            <p className="text-xs text-subtext">{s.employee.employeeCode}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className={tdMuted}>{s.employee.department || '—'}</td>
-                      <td className="px-6 py-4 text-center text-sm font-medium text-ink">{s.counts.PRESENT || 0}</td>
-                      <td className="px-6 py-4 text-center text-sm font-medium text-danger-text">{s.counts.ABSENT || 0}</td>
-                      <td className="px-6 py-4 text-center text-sm font-medium text-warning-text">{s.counts.HALF_DAY || 0}</td>
-                      <td className="px-6 py-4 text-center text-sm font-medium text-info-text">
-                        {(s.counts.PAID_LEAVE || 0) + (s.counts.UNPAID_LEAVE || 0) + (s.counts.SICK_LEAVE || 0)}
-                      </td>
-                      <td className="px-6 py-4 text-center text-sm font-bold text-success-text">{s.payableDays}</td>
-                      <td className="px-6 py-4 text-center">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${statusColor}`}>{status}</span>
                       </td>
                     </tr>
                   );
@@ -1212,6 +1374,7 @@ function AttendanceTab() {
    PERFORMANCE TAB
    ============================================================ */
 function PerformanceTab() {
+  const may = useCan();
   const t = useT();
   const [records, setRecords] = useState<PerfRecord[]>([]);
   const [stats, setStats] = useState<PerfStats>({ avgScore: 0, topDepartment: '—', openFlags: 0, reviewsDue: 0 });
@@ -1299,11 +1462,11 @@ function PerformanceTab() {
               <input type="text" placeholder={t('searchEmployeeShort')} value={search} onChange={e => setSearch(e.target.value)}
                 className={inputCls} />
             </div>
-            <button onClick={() => { setShowAddModal(true); loadEmployees(); }}
+            {may('performance.manage') && <button onClick={() => { setShowAddModal(true); loadEmployees(); }}
               className="h-10 px-4 flex items-center gap-2 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 transition-colors">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
               {t('addReview')}
-            </button>
+            </button>}
           </div>
 
           <div className="bg-surface rounded-xl border border-line overflow-hidden">

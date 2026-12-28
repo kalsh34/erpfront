@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  PageHeader, Button, Card, LoadingSpinner, Badge, Modal, Tabs, EmptyState,
+  PageHeader, Button, Card, DateInput, LoadingSpinner, Badge, Modal, Tabs, EmptyState, calendarDateText,
 } from '../../components/ui';
-import { useAuthStore } from '../../stores/authStore';
-import { UserRole, PERMISSIONS, ROLE_PERMISSIONS } from '../../types';
+import { useUIStore } from '../../stores/uiStore';
+import { gregorianToEthiopian } from '../../lib/ethiopianDate';
+import { useCan } from '../../stores/authStore';
 import { formatDate, useLang, useT, type DictKey } from '../../i18n';
 import { rotationsApi } from './api';
 import {
@@ -13,11 +14,6 @@ import {
   type RotationAssignmentRec, type RotationStatus, type Severity, type StatsReport,
   type ShiftDefinition,
 } from './types';
-
-function hasPerm(role: UserRole | undefined, perm: string): boolean {
-  if (!role) return false;
-  return ((ROLE_PERMISSIONS[role] || []) as string[]).includes(perm);
-}
 
 const DAY_MS = 86400000;
 
@@ -91,13 +87,17 @@ export default function RotationDetailPage() {
   const navigate = useNavigate();
   const t = useT();
   const lang = useLang();
-  const { user } = useAuthStore();
+  const calendar = useUIStore((s) => s.calendar);
+  const may = useCan();
 
-  const canManage = hasPerm(user?.role, PERMISSIONS.ROTATION_MANAGE);
-  const canGenerate = hasPerm(user?.role, PERMISSIONS.ROTATION_GENERATE);
-  const canApprove = hasPerm(user?.role, PERMISSIONS.ROTATION_APPROVE);
-  const canPublish = hasPerm(user?.role, PERMISSIONS.ROTATION_PUBLISH);
-  const canOverride = hasPerm(user?.role, PERMISSIONS.ROTATION_OVERRIDE);
+  const canManage = may('rotation.manage');
+  const canGenerate = may('rotation.generate');
+  const canMove = may('rotation.move');
+  const canApprove = may('rotation.approve');
+  const canPublish = may('rotation.publish');
+  const canOverride = may('rotation.override');
+  const canRun = may('rotation.run');
+  const canDelete = may('rotation.delete');
 
   const [rot, setRot] = useState<Rotation | null>(null);
   const [loading, setLoading] = useState(true);
@@ -265,7 +265,7 @@ export default function RotationDetailPage() {
   }, [previewCells, assignments]);
 
   const onCellClick = (c: Cell | null, guardId: string, dateKey: string) => {
-    if (!canManage || !['DRAFT', 'REVIEW', 'APPROVED', 'PUBLISHED', 'ACTIVE', 'REVIEW'].includes(status)) {
+    if (!(canMove || canOverride) || !['DRAFT', 'REVIEW', 'APPROVED', 'PUBLISHED', 'ACTIVE', 'REVIEW'].includes(status)) {
       if (c) setSelectedCell(c);
       return;
     }
@@ -307,7 +307,7 @@ export default function RotationDetailPage() {
       {canPublish && status === 'APPROVED' && (
         <Button size="sm" onClick={() => setPublishOpen(true)} disabled={busy} className="!bg-primary-700 hover:!bg-primary-800">{t('rotPublish')}</Button>
       )}
-      {canManage && status === 'PAUSED' && (
+      {canRun && status === 'PAUSED' && (
         <Button
           size="sm"
           variant="outline"
@@ -317,7 +317,7 @@ export default function RotationDetailPage() {
           {t('rotResume')}
         </Button>
       )}
-      {canManage && status === 'ACTIVE' && (
+      {canRun && status === 'ACTIVE' && (
         <Button
           size="sm"
           variant="outline"
@@ -327,7 +327,7 @@ export default function RotationDetailPage() {
           {t('rotPause')}
         </Button>
       )}
-      {canManage && ['PUBLISHED', 'ACTIVE', 'PAUSED'].includes(status) && (
+      {canRun && ['PUBLISHED', 'ACTIVE', 'PAUSED'].includes(status) && (
         <Button
           size="sm"
           variant="outline"
@@ -337,7 +337,7 @@ export default function RotationDetailPage() {
           {t('rotComplete')}
         </Button>
       )}
-      {canManage && !['COMPLETED', 'CANCELLED', 'ARCHIVED'].includes(status) && (
+      {canDelete && !['COMPLETED', 'CANCELLED', 'ARCHIVED'].includes(status) && (
         <Button size="sm" variant="danger" onClick={doDelete} disabled={busy}>{t('delete')}</Button>
       )}
     </div>
@@ -421,7 +421,7 @@ export default function RotationDetailPage() {
                     {t('rotGenerateSave')}
                   </Button>
                 )}
-                {canManage && ['DRAFT', 'REVIEW', 'APPROVED', 'PUBLISHED', 'ACTIVE'].includes(status) && (
+                {canMove && ['DRAFT', 'REVIEW', 'APPROVED', 'PUBLISHED', 'ACTIVE'].includes(status) && (
                   <Button size="sm" variant="outline" onClick={() => setRotateOpen(true)} disabled={busy}>
                     {t('rotRotateDay')}
                   </Button>
@@ -461,9 +461,11 @@ export default function RotationDetailPage() {
                           {t('guard')}
                         </th>
                         {dates.map((d) => (
-                          <th key={d.key} className="border-b border-l border-line px-1 py-2 text-center font-medium text-muted min-w-[36px]">
+                          <th key={d.key} title={calendarDateText(d.key, calendar, lang)} className="border-b border-l border-line px-1 py-2 text-center font-medium text-muted min-w-[36px]">
                             <div>{d.date.toLocaleDateString('en-GB', { weekday: 'narrow' })}</div>
-                            <div className="text-[9px] text-subtext">{d.date.getDate()}</div>
+                            <div className="text-[9px] text-subtext">
+                              {calendar === 'ethiopian' ? gregorianToEthiopian(d.key)?.day : d.date.getDate()}
+                            </div>
                           </th>
                         ))}
                       </tr>
@@ -732,6 +734,7 @@ export default function RotationDetailPage() {
                 setBusy(false);
               }
             }}
+            canMove={canMove}
             canOverride={canOverride}
           />
         )}
@@ -790,13 +793,14 @@ function OverviewCard({ label, value, accent }: { label: string; value: string; 
 }
 
 function MoveModalBody({
-  cell, guards, date, onCancel, onDone, canOverride,
+  cell, guards, date, onCancel, onDone, canMove, canOverride,
 }: {
   cell: Cell;
   guards: { id: string; name: string }[];
   date: string;
   onCancel: () => void;
   onDone: (from: string, to: string, override: boolean) => void;
+  canMove: boolean;
   canOverride: boolean;
 }) {
   const t = useT();
@@ -823,13 +827,15 @@ function MoveModalBody({
       </div>
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onCancel} type="button">{t('cancel')}</Button>
-        <Button
-          disabled={!to}
-          onClick={() => onDone(working, to, false)}
-          type="button"
-        >
-          {t('rotMove')}
-        </Button>
+        {canMove && (
+          <Button
+            disabled={!to}
+            onClick={() => onDone(working, to, false)}
+            type="button"
+          >
+            {t('rotMove')}
+          </Button>
+        )}
         {canOverride && (
           <Button
             disabled={!to}
@@ -854,6 +860,8 @@ function RotateModalBody({
   onDone: (date: string, steps: number) => void;
 }) {
   const t = useT();
+  const lang = useLang();
+  const calendar = useUIStore((s) => s.calendar);
   const [date, setDate] = useState(dates[0]?.key || '');
   const [steps, setSteps] = useState(1);
   return (
@@ -862,7 +870,7 @@ function RotateModalBody({
         <label className="v-label">{t('rotDayLabel')}</label>
         <select value={date} onChange={(e) => setDate(e.target.value)} className={FIELD_CLS}>
           {dates.map((d) => (
-            <option key={d.key} value={d.key}>{d.date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</option>
+            <option key={d.key} value={d.key}>{calendarDateText(d.key, calendar, lang)}</option>
           ))}
         </select>
       </div>
@@ -934,12 +942,10 @@ function EditRotationModal({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="v-label">{t('rotStartLabel')}</label>
-            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={FIELD_CLS} />
+            <DateInput label={t('rotStartLabel')} value={startDate} onChange={setStartDate} />
           </div>
           <div>
-            <label className="v-label">{t('rotEndLabel')}</label>
-            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={FIELD_CLS} />
+            <DateInput label={t('rotEndLabel')} value={endDate} onChange={setEndDate} />
           </div>
         </div>
         {(!rotation.shiftDefinitions || rotation.shiftDefinitions.length <= 2) && (

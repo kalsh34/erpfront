@@ -3,7 +3,10 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import { UserRole } from '../../types';
 import { MODULES } from '../../config/modules';
+import { isSetUp, mayOpen, tileRoute } from '../../config/access';
 import { useT, useLang } from '../../i18n';
+import { useUIStore } from '../../stores/uiStore';
+import { calendarDateText } from '../../components/ui';
 import { ThemeToggle, LanguageToggle } from '../../components/ThemeToggle';
 import { NotificationBell } from '../../components/NotificationBell';
 import { Search, ChevronRight, Shield, Users, MapPin, CalendarCheck, Receipt, LogOut } from 'lucide-react';
@@ -23,6 +26,7 @@ export default function DashboardPage() {
   const navigate = useNavigate();
   const t = useT();
   const lang = useLang();
+  const calendar = useUIStore((s) => s.calendar);
   const dateLocale = lang === 'am' ? 'am-ET' : 'en-GB';
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<ModuleCategory>('ALL');
@@ -95,8 +99,11 @@ export default function DashboardPage() {
   };
 
   const allowedModules = useMemo(() => {
-    return MODULES.filter((m) => !m.hidden && m.roles.includes(user?.role as UserRole));
-  }, [user?.role]);
+    return MODULES.filter((m) => !m.hidden)
+      .map((m) => ({ ...m, route: tileRoute(user, m) }))
+      // A "coming soon" tile has no route; an account that was set up only sees what it was granted.
+      .filter((m): m is typeof m & { route: string | null } => m.route !== undefined && (m.route !== null || !isSetUp(user)));
+  }, [user]);
 
   const filteredModules = useMemo(() => {
     let result = allowedModules;
@@ -203,7 +210,9 @@ export default function DashboardPage() {
               <span className="w-2 h-2 rounded-full bg-blue-600" />
               <div className="text-right">
                 <p className="text-xs font-semibold text-ink leading-tight">
-                  {new Date().toLocaleDateString(dateLocale, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+                  {calendar === 'ethiopian'
+                    ? new Intl.DateTimeFormat(lang === 'am' ? 'am-ET' : 'en-US', { weekday: 'short' }).format(new Date()) + ' · ' + calendarDateText(new Date(), calendar, lang)
+                    : new Date().toLocaleDateString(dateLocale, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
                 </p>
                 <p className="text-[10px] text-muted font-mono leading-tight">
                   {new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
@@ -213,9 +222,16 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        {isSetUp(user) && !allowedModules.some((m) => m.route && m.route !== '/sop') && (
+          <div role="status" className="rounded-xl border border-warning-line bg-warning-subtle text-warning-text px-5 py-4 text-sm">
+            {t('dashNoAccessYet')}
+          </div>
+        )}
+
         {/* Operational Overview Cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div
+            hidden={!mayOpen(user, '/employees')}
             onClick={() => navigate('/employees')}
             className="bg-surface border border-line rounded-xl p-4 shadow-xs hover:border-primary-400 transition-all cursor-pointer group"
           >
@@ -230,6 +246,7 @@ export default function DashboardPage() {
           </div>
 
           <div
+            hidden={!mayOpen(user, '/sites')}
             onClick={() => navigate('/sites')}
             className="bg-surface border border-line rounded-xl p-4 shadow-xs hover:border-primary-400 transition-all cursor-pointer group"
           >
@@ -244,6 +261,7 @@ export default function DashboardPage() {
           </div>
 
           <div
+            hidden={!mayOpen(user, '/guards')}
             onClick={() => navigate('/guards')}
             className="bg-surface border border-line rounded-xl p-4 shadow-xs hover:border-primary-400 transition-all cursor-pointer group"
           >
@@ -258,6 +276,7 @@ export default function DashboardPage() {
           </div>
 
           <div
+            hidden={!mayOpen(user, '/guard-payroll')}
             onClick={() => navigate('/guard-payroll')}
             className="bg-surface border border-line rounded-xl p-4 shadow-xs hover:border-primary-400 transition-all cursor-pointer group"
           >

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../../../lib/api';
+import { useCan } from '../../../stores/authStore';
 import {
   Package,
   Search,
@@ -13,6 +14,7 @@ import {
 import { useP } from '../i18n';
 
 export const ProductCatalogPage: React.FC = () => {
+  const may = useCan();
   const t = useP();
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<any[]>([]);
@@ -164,13 +166,13 @@ export const ProductCatalogPage: React.FC = () => {
             {t('Universal catalog shared across Purchase, Sales, Inventory, and Financial Accounting.')}
           </p>
         </div>
-        <button
+        {may('product.manage') && <button
           onClick={handleOpenCreate}
           className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-500 transition-colors shadow-sm"
         >
           <Plus size={16} />
           {t('Add Product')}
-        </button>
+        </button>}
       </div>
 
       {/* Filters Bar */}
@@ -298,20 +300,20 @@ export const ProductCatalogPage: React.FC = () => {
                       </td>
                       <td className="py-3 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          <button
+                          {may('product.manage') && <button
                             onClick={() => handleOpenEdit(p)}
                             className="p-1.5 hover:bg-slate-100 dark:hover:bg-navy-700 rounded text-slate-500 hover:text-blue-600"
                             title={t('Edit')}
                           >
                             <Edit2 size={14} />
-                          </button>
-                          <button
+                          </button>}
+                          {may('product.delete') && <button
                             onClick={() => handleDelete(p._id)}
                             className="p-1.5 hover:bg-slate-100 dark:hover:bg-navy-700 rounded text-slate-500 hover:text-rose-600"
                             title={t('Delete')}
                           >
                             <Trash2 size={14} />
-                          </button>
+                          </button>}
                         </div>
                       </td>
                     </tr>

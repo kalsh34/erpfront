@@ -1,19 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
 import api from '../../lib/api';
-import { LoadingSpinner } from '../../components/ui';
+import { DateInput, LoadingSpinner, calendarDateText, useCalendar } from '../../components/ui';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { InfoTooltip } from '../../components/ui/Tooltip';
-import { useAuthStore } from '../../stores/authStore';
-import { UserRole } from '../../types';
-import { useLang, formatDate } from '../../i18n';
+import { useCan } from '../../stores/authStore';
+import { useUIStore } from '../../stores/uiStore';
+import { useLang } from '../../i18n';
 import { useRepT } from './reportStrings';
 import { downloadCsv } from '../payroll-shared/export';
 
 /**
- * MODULE REPORTS — one filterable report per module. The endpoint is gated by
- * REPORT_READ, which every in-charge role holds (SUPER_ADMIN, SYSTEM_ADMIN,
- * HR_ADMIN, FINANCE_OFFICER, OPERATIONS, HEAD, CEO) and GUARD does not.
+ * MODULE REPORTS — one filterable report per module. Each report has its own
+ * right, so an account sees only the tabs it was given.
  */
 
 type Tab = 'HR' | 'SITES' | 'GUARDS' | 'GUARD_ATT' | 'STAFF_ATT' | 'PAYROLL' | 'AUDIT' | 'USERS';
@@ -27,7 +26,8 @@ interface ReportResult {
 const fmtMoney = (n: unknown) =>
   (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtNum = (n: unknown) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
-const fmtDate = (iso: unknown, lang: 'en' | 'am') => (iso ? formatDate(lang, String(iso)) : '—');
+const fmtDate = (iso: unknown, lang: 'en' | 'am') =>
+  iso ? calendarDateText(String(iso), useUIStore.getState().calendar, lang) : '—';
 
 const TABS: { key: Tab; labelKey: string }[] = [
   { key: 'HR', labelKey: 'repTabHr' },
@@ -45,13 +45,21 @@ const inputCls =
 const thCls = 'text-left px-6 py-3.5 text-xs font-semibold text-muted uppercase tracking-wider whitespace-nowrap bg-subtle/50 border-b border-line';
 const tdCls = 'px-6 py-4 text-sm text-ink whitespace-nowrap border-b border-line';
 
-export default function ModuleReportsPage() {
-  const { user } = useAuthStore();
-  const lang = useLang();
-  const t = useRepT(lang);
-  const canSee = user?.role !== UserRole.GUARD; // backend enforces REPORT_READ; guard role has none
+const TAB_NEEDS: Record<Tab, string> = {
+  HR: 'report.hr', SITES: 'report.sites', GUARDS: 'report.guards', GUARD_ATT: 'report.guard-attendance',
+  STAFF_ATT: 'report.staff-attendance', PAYROLL: 'report.payroll', AUDIT: 'audit.read', USERS: 'user.read',
+};
 
-  const [tab, setTab] = useState<Tab>('HR');
+export default function ModuleReportsPage() {
+  const may = useCan();
+  const tabs = TABS.filter((x) => may(TAB_NEEDS[x.key]));
+  const lang = useLang();
+  useCalendar();
+  const t = useRepT(lang);
+  const canSee = tabs.length > 0;
+
+  const [picked, setTab] = useState<Tab | null>(null);
+  const tab: Tab = tabs.find((x) => x.key === picked)?.key ?? tabs[0]?.key ?? 'HR';
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<ReportResult | null>(null);
@@ -270,7 +278,7 @@ export default function ModuleReportsPage() {
     <div className="p-6 space-y-6">
       {/* Category Tabs (styled exactly like HR & Payroll subtabs) */}
       <div className="flex flex-wrap gap-1 border-b border-line">
-        {TABS.map((x) => (
+        {tabs.map((x) => (
           <button
             key={x.key}
             onClick={() => setTab(x.key)}
@@ -345,8 +353,8 @@ export default function ModuleReportsPage() {
               <Select label={t('status')} value={hr.status} onChange={(v) => setHr({ ...hr, status: v })} options={[['ACTIVE', 'ACTIVE'], ['INACTIVE', 'INACTIVE'], ['TERMINATED', 'TERMINATED'], ['ON_LEAVE', 'ON_LEAVE'], ['CONTRACTED', 'CONTRACTED']]} />
               <Field label={t('department')} value={hr.department} onChange={(v) => setHr({ ...hr, department: v })} />
               <Field label={t('search')} value={hr.search} onChange={(v) => setHr({ ...hr, search: v })} />
-              <Field label={t('repJoinedFrom')} value={hr.joinedFrom} onChange={(v) => setHr({ ...hr, joinedFrom: v })} type="date" />
-              <Field label={t('repJoinedTo')} value={hr.joinedTo} onChange={(v) => setHr({ ...hr, joinedTo: v })} type="date" />
+              <DateInput label={t('repJoinedFrom')} value={hr.joinedFrom} onChange={(v) => setHr({ ...hr, joinedFrom: v })} />
+              <DateInput label={t('repJoinedTo')} value={hr.joinedTo} onChange={(v) => setHr({ ...hr, joinedTo: v })} />
             </>
           )}
           {tab === 'SITES' && (
@@ -389,8 +397,8 @@ export default function ModuleReportsPage() {
             <>
               <Field label={t('repAction')} value={audit.action} onChange={(v) => setAudit({ ...audit, action: v })} placeholder="EMPLOYEE_CREATE" />
               <Field label={t('repEntity')} value={audit.entity} onChange={(v) => setAudit({ ...audit, entity: v })} placeholder="Employee" />
-              <Field label={t('repFrom')} value={audit.from} onChange={(v) => setAudit({ ...audit, from: v })} type="date" />
-              <Field label={t('repTo')} value={audit.to} onChange={(v) => setAudit({ ...audit, to: v })} type="date" />
+              <DateInput label={t('repFrom')} value={audit.from} onChange={(v) => setAudit({ ...audit, from: v })} />
+              <DateInput label={t('repTo')} value={audit.to} onChange={(v) => setAudit({ ...audit, to: v })} />
             </>
           )}
           {tab === 'USERS' && (

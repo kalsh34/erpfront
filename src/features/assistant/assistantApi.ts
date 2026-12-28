@@ -2,7 +2,7 @@ import { getApiBaseUrl } from '../../lib/api';
 import { useAuthStore } from '../../stores/authStore';
 
 /**
- * Client for the read-only AI assistant.
+ * Client for the read-only assistant. It works without any AI key.
  *
  * The answer arrives as server-sent events so the chat can show each
  * "reading <collection>…" step while the server works. Every number in the
@@ -12,6 +12,10 @@ import { useAuthStore } from '../../stores/authStore';
 
 export interface AssistantQueryTrace {
   collection: string;
+  /** Heading for people, in the language of the question. */
+  label?: string;
+  /** Used to work out the answer, but not worth a table of its own. */
+  hidden?: boolean;
   purpose?: string;
   pipeline: unknown;
   rowCount: number;
@@ -38,6 +42,7 @@ export interface AssistantStatus {
   configured: boolean;
   model: string | null;
   suggestions: string[];
+  suggestionsAm: string[];
 }
 
 const endpoint = (path: string) => `${getApiBaseUrl()}/assistant${path}`;
@@ -62,18 +67,21 @@ export async function fetchAssistantStatus(): Promise<AssistantStatus> {
     configured: Boolean(data.configured),
     model: typeof data.model === 'string' ? data.model : null,
     suggestions: Array.isArray(data.suggestions) ? (data.suggestions as string[]) : [],
+    suggestionsAm: Array.isArray(data.suggestionsAm) ? (data.suggestionsAm as string[]) : [],
   };
 }
 
 export async function askAssistantStream(
   question: string,
   language: 'en' | 'am',
+  /** The question before this one, so "and last month?" can be understood. */
+  previous: string | undefined,
   onEvent: (event: AssistantEvent) => void,
 ): Promise<void> {
   const response = await fetch(endpoint('/ask'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ question, language, stream: true }),
+    body: JSON.stringify({ question, language, previous, stream: true }),
   });
 
   if (!response.ok) {

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, XCircle } from 'lucide-react';
 import api from '../../lib/api';
-import { Badge, Button, Card, FormField, LoadingSpinner, Select } from '../../components/ui';
+import { Badge, Button, Card, DateInput, DateText, FormField, LoadingSpinner, PeriodRangeHint, Select } from '../../components/ui';
 import { useT } from '../../i18n';
 import { fullName } from '../../lib/personName';
+import { useCan } from '../../stores/authStore';
 
 interface GuardOption { _id: string; employeeCode: string; firstName: string; lastName: string }
 
@@ -31,6 +32,7 @@ const empName = (d: DeductionRow) => {
 /** Loans, advances, penalties and other deductions (shared payroll infrastructure). */
 export function DeductionsTab({ onError }: { onError: (msg: string | null) => void }) {
   const t = useT();
+  const canEdit = useCan()('payroll.deduction');
   const [guards, setGuards] = useState<GuardOption[]>([]);
   const [rows, setRows] = useState<DeductionRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -111,7 +113,7 @@ export function DeductionsTab({ onError }: { onError: (msg: string | null) => vo
 
   return (
     <div className="space-y-4">
-      <Card className="p-4">
+      {canEdit && <Card className="p-4">
         <h4 className="flex items-center gap-2 text-sm font-semibold text-ink mb-3">
           <Plus size={15} />
           {t('gpDeductions')}
@@ -144,12 +146,15 @@ export function DeductionsTab({ onError }: { onError: (msg: string | null) => vo
                 <input className="v-input w-full" type="number" min="0" step="0.01" value={form.monthlyInstallment} onChange={(e) => setForm({ ...form, monthlyInstallment: e.target.value })} />
               </FormField>
               <FormField label={t('gpStartDate')}>
-                <input className="v-input w-full" type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
+                <DateInput value={form.startDate} onChange={(v) => setForm({ ...form, startDate: v })} />
               </FormField>
             </>
           ) : (
             <FormField label={t('gpAppliesMonth')}>
               <input className="v-input w-full" type="month" value={form.periodKey} onChange={(e) => setForm({ ...form, periodKey: e.target.value })} />
+              {/^(\d{4})-(\d{2})$/.test(form.periodKey) && (
+                <PeriodRangeHint year={Number(form.periodKey.slice(0, 4))} month={Number(form.periodKey.slice(5, 7))} />
+              )}
             </FormField>
           )}
           <FormField label={t('dedNotes')}>
@@ -159,7 +164,7 @@ export function DeductionsTab({ onError }: { onError: (msg: string | null) => vo
             </div>
           </FormField>
         </div>
-      </Card>
+      </Card>}
 
       <div className="max-w-xs">
         <Select label={t('gpType')} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
@@ -195,13 +200,13 @@ export function DeductionsTab({ onError }: { onError: (msg: string | null) => vo
                 <td className="px-4 py-3 text-right text-muted">{d.monthlyInstallment ? d.monthlyInstallment.toLocaleString() : '—'}</td>
                 <td className="px-4 py-3 text-right">{d.type === 'LOAN' || d.type === 'ADVANCE' ? d.remainingBalance.toLocaleString() : '—'}</td>
                 <td className="px-4 py-3 text-muted">
-                  {d.startDate ? new Date(d.startDate).toLocaleDateString() : d.periodKey || '—'}
+                  {d.startDate ? <DateText value={d.startDate} /> : d.periodKey || '—'}
                 </td>
                 <td className="px-4 py-3">
                   <Badge variant={d.status === 'ACTIVE' ? 'success' : d.status === 'COMPLETED' ? 'info' : 'default'}>{d.status}</Badge>
                 </td>
                 <td className="px-4 py-3 text-right">
-                  {d.status === 'ACTIVE' && (
+                  {canEdit && d.status === 'ACTIVE' && (
                     <Button variant="secondary" onClick={() => cancel(d._id)} className="flex items-center gap-1">
                       <XCircle size={13} />
                       {t('cancel')}

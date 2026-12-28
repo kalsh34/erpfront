@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { PageHeader, Button, Card, LoadingSpinner, InfoTooltip } from '../../components/ui';
+import { PageHeader, Button, Card, DateInput, LoadingSpinner, InfoTooltip } from '../../components/ui';
 import api from '../../lib/api';
 import { useT } from '../../i18n';
 import { fullName } from '../../lib/personName';
@@ -275,22 +275,10 @@ export default function RotationWizardPage() {
                 </select>
               </div>
               <div>
-                <label className="v-label v-label--required">{t('rotStartDateRequired')}</label>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className={FIELD_CLS}
-                />
+                <DateInput label={t('rotStartDateRequired')} required value={startDate} onChange={setStartDate} />
               </div>
               <div>
-                <label className="v-label">{t('rotEndDateOptional')}</label>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className={FIELD_CLS}
-                />
+                <DateInput label={t('rotEndDateOptional')} value={endDate} onChange={setEndDate} />
               </div>
             </div>
             <div className="flex justify-end mt-6">

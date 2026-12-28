@@ -3,13 +3,14 @@ import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../../lib/api';
 import { downloadCsv } from '../payroll-shared/export';
-import { Modal } from '../../components/ui';
-import { useT, useLang, formatDate } from '../../i18n';
+import { DateInput, Modal } from '../../components/ui';
+import { useT, useLang } from '../../i18n';
 import type { DictKey } from '../../i18n';
-import { useAuthStore } from '../../stores/authStore';
+import { useCan } from '../../stores/authStore';
+import { useUIStore } from '../../stores/uiStore';
+import { calendarDateText } from '../../components/ui';
 import { fullName } from '../../lib/personName';
-import { UserRole, PERMISSIONS, ROLE_PERMISSIONS } from '../../types';
-import type { Permission } from '../../types';
+import GuardAssignSelect from './GuardAssignSelect';
 import {
   Search, RefreshCw, Download, Plus, SlidersHorizontal, MoreHorizontal,
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
@@ -107,11 +108,6 @@ const spinner = (
   <div className="w-8 h-8 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
 );
 
-function can(role: UserRole | undefined, perm: Permission): boolean {
-  if (!role) return false;
-  return (ROLE_PERMISSIONS[role] || []).includes(perm);
-}
-
 const toolbarBtn =
   'h-10 px-4 flex items-center gap-2 rounded-lg border border-line bg-surface text-sm font-medium text-ink hover:bg-subtle transition-colors';
 
@@ -124,12 +120,15 @@ function companyNameOf(site: Site): string | null {
 
 export function SiteList() {
   const t = useT();
+  const calendar = useUIStore((s) => s.calendar);
   const lang = useLang();
   const navigate = useNavigate();
-  const { user } = useAuthStore();
-  const canCreate = can(user?.role, PERMISSIONS.SITE_CREATE);
-  const canUpdate = can(user?.role, PERMISSIONS.SITE_UPDATE);
-  const canAssign = can(user?.role, PERMISSIONS.GUARD_ASSIGN_SITE);
+  const may = useCan();
+  const canCreate = may('site.create');
+  const canUpdate = may('site.update');
+  const canClose = may('site.delete');
+  const canErase = may('site.erase');
+  const canAssign = may('guard.assign-site');
 
   const [sites, setSites] = useState<Site[]>([]);
   const [loading, setLoading] = useState(true);
@@ -168,7 +167,7 @@ export function SiteList() {
   const [assignTarget, setAssignTarget] = useState<Site | null>(null);
   const [assignGuards, setAssignGuards] = useState<any[]>([]);
   const [assignGuardId, setAssignGuardId] = useState('');
-  const [assignRole, setAssignRole] = useState<'GUARD' | 'SUPERVISOR'>('GUARD');
+  const [assignRole, setAssignRole] = useState<'GUARD' | 'SITE_LEADER' | 'SHIFT_LEADER' | 'SUPERVISOR'>('GUARD');
   const [assignFrom, setAssignFrom] = useState(new Date().toLocaleDateString('en-CA'));
   const [assignLoading, setAssignLoading] = useState(false);
   const [assignSaving, setAssignSaving] = useState(false);
@@ -345,7 +344,7 @@ export function SiteList() {
       // /guards returns { employee, profile, currentAssignments } rows — flatten
       // the employee so the picker has _id, names and the current assignments.
       const rows = (res.data.data || []).map((r: any) => (r && r.employee
-        ? { ...r.employee, currentAssignments: r.currentAssignments || [] }
+        ? { ...r.employee, profile: r.profile, currentAssignments: r.currentAssignments || [] }
         : r));
       setAssignGuards(rows);
     } catch (err: any) {
@@ -362,13 +361,14 @@ export function SiteList() {
     setAssignError('');
     const guard = assignGuards.find((g) => g._id === assignGuardId);
     try {
-      await api.post('/guards/assign-site', {
+      const res = await api.post('/guards/assign-site', {
         guardId: assignGuardId,
         siteId: assignTarget._id,
         effectiveFrom: assignFrom,
         role: assignRole,
       });
-      setNotice(`${guard ? fullName(guard) : 'Guard'} assigned to ${assignTarget.siteName}.`);
+      const assigned = res.data?.data;
+      setNotice(`${guard ? fullName(guard) : 'Guard'} assigned to ${assignTarget.siteName} as ${assigned?.isPrimary ? t('guardTypePrimary').toLowerCase() : t('guardTypeAdditional').toLowerCase()}.`);
       setAssignTarget(null);
       fetchSites();
     } catch (err: any) {
@@ -500,9 +500,9 @@ export function SiteList() {
       case 'paymentPrice':
         return <span className="text-ink">{Number(s.paymentPrice ?? 0).toLocaleString()}</span>;
       case 'agreementStart':
-        return <span className="text-muted">{formatDate(lang, s.agreementStartDate || undefined)}</span>;
+        return <span className="text-muted">{calendarDateText(s.agreementStartDate || undefined, calendar, lang)}</span>;
       case 'agreementEnd':
-        return <span className="text-muted">{formatDate(lang, s.agreementEndDate || undefined)}</span>;
+        return <span className="text-muted">{calendarDateText(s.agreementEndDate || undefined, calendar, lang)}</span>;
       default: {
         const v = (s as any)[key];
         return v
@@ -755,7 +755,7 @@ export function SiteList() {
                                 {t('edit')}
                               </button>
                             )}
-                            {canUpdate && s.status === 'ACTIVE' && (
+                            {canClose && s.status === 'ACTIVE' && (
                               <button
                                 role="menuitem"
                                 onClick={() => { closeMenu(); setConfirmTarget(s); }}
@@ -764,7 +764,7 @@ export function SiteList() {
                                 {t('deactivate')}
                               </button>
                             )}
-                            {canUpdate && (
+                            {canErase && (
                               <button
                                 role="menuitem"
                                 onClick={() => { closeMenu(); setDeleteError(''); setDeleteTarget(s); }}
@@ -773,7 +773,7 @@ export function SiteList() {
                                 Delete permanently
                               </button>
                             )}
-                            {canUpdate && s.status !== 'ACTIVE' && (
+                            {canClose && canUpdate && s.status !== 'ACTIVE' && (
                               <button
                                 role="menuitem"
                                 onClick={() => { closeMenu(); handleReactivate(s); }}
@@ -933,20 +933,16 @@ export function SiteList() {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="v-label">{t('agreementStart')}</label>
-              <input
-                type="date"
-                value={form.agreementStartDate}
-                onChange={(e) => update('agreementStartDate', e.target.value)}
-                className="v-input"
+              <DateInput
+                value={form.agreementStartDate || ''}
+                onChange={(v) => update('agreementStartDate', v)}
               />
             </div>
             <div>
               <label className="v-label">{t('agreementEnd')}</label>
-              <input
-                type="date"
-                value={form.agreementEndDate}
-                onChange={(e) => update('agreementEndDate', e.target.value)}
-                className="v-input"
+              <DateInput
+                value={form.agreementEndDate || ''}
+                onChange={(v) => update('agreementEndDate', v)}
               />
             </div>
           </div>
@@ -1174,44 +1170,39 @@ export function SiteList() {
           )}
           <div>
             <label className="v-label v-label--required">Guard</label>
-            <select
+            <GuardAssignSelect
+              guards={assignGuards}
+              siteId={assignTarget?._id}
               value={assignGuardId}
-              onChange={(e) => {
-                const id = e.target.value;
-                setAssignGuardId(id);
+              loading={assignLoading}
+              onChange={(guardId) => {
+                setAssignGuardId(guardId);
                 // A roster site leader defaults to the supervisor post (and its higher rate tier).
-                const picked: any = assignGuards.find((g) => g._id === id);
+                const picked: any = assignGuards.find((g) => g._id === guardId);
                 const position = picked?.profile?.position || picked?.position;
-                setAssignRole(position === 'SITE_LEADER' ? 'SUPERVISOR' : 'GUARD');
+                setAssignRole(
+                  position === 'SITE_LEADER' || position === 'SHIFT_LEADER' || position === 'SUPERVISOR'
+                    ? position
+                    : 'GUARD',
+                );
               }}
-              disabled={assignLoading}
-              className="v-input cursor-pointer"
-            >
-              <option value="">{assignLoading ? 'Loading guards…' : 'Select a guard'}</option>
-              {assignGuards
-                .filter((g) => !(g.currentAssignments || []).some(
-                  (a: any) => (typeof a.siteId === 'object' && a.siteId ? a.siteId._id : a.siteId) === assignTarget?._id,
-                ))
-                .map((g) => (
-                  <option key={g._id} value={g._id}>{fullName(g)} ({g.employeeCode})</option>
-                ))}
-            </select>
-            <p className="text-[11px] text-muted mt-1">Guards already assigned to this site are hidden.</p>
+            />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="v-label v-label--required">Start date</label>
-              <input type="date" value={assignFrom} onChange={(e) => setAssignFrom(e.target.value)} className="v-input" />
+              <DateInput label="Start date" required value={assignFrom} onChange={setAssignFrom} />
             </div>
             <div>
-              <label className="v-label">Role at site</label>
+              <label className="v-label">{t('siteRoleAtSite')}</label>
               <select
                 value={assignRole}
-                onChange={(e) => setAssignRole(e.target.value as 'GUARD' | 'SUPERVISOR')}
+                onChange={(e) => setAssignRole(e.target.value as 'GUARD' | 'SITE_LEADER' | 'SHIFT_LEADER' | 'SUPERVISOR')}
                 className="v-input cursor-pointer"
               >
-                <option value="GUARD">Guard</option>
-                <option value="SUPERVISOR">Supervisor</option>
+                <option value="GUARD">{t('gpRoleGuard')}</option>
+                <option value="SITE_LEADER">{t('gpRoleSiteLeader')}</option>
+                <option value="SHIFT_LEADER">{t('gpRoleShiftLeader')}</option>
+                <option value="SUPERVISOR">{t('gpRoleSupervisor')}</option>
               </select>
             </div>
           </div>

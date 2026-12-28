@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../../lib/api';
+import { useCan } from '../../stores/authStore';
 import { ETHIOPIAN_BANKS } from '../../lib/ethiopianBanks';
 import { Modal } from '../../components/ui';
 import { useT } from '../../i18n';
@@ -74,9 +76,12 @@ const emptyForm = {
  * separate page, so the user never loses their context.
  */
 export default function EmployeeFormModal({ open, onClose, employee, onSaved }: EmployeeFormModalProps) {
+  const may = useCan();
   const t = useT();
+  const navigate = useNavigate();
   const isEdit = !!employee?._id;
   const [saving, setSaving] = useState(false);
+  const [createdEmployee, setCreatedEmployee] = useState<{ _id: string; firstName?: string; middleName?: string; lastName?: string; employeeCode?: string } | null>(null);
   const [activeStep, setActiveStep] = useState<StepKey>('personal');
   const [error, setError] = useState('');
   /** Steps the user has moved past, so the header can show a checkmark. */
@@ -87,6 +92,9 @@ export default function EmployeeFormModal({ open, onClose, employee, onSaved }: 
   });
 
   const [form, setForm] = useState({ ...emptyForm });
+  const [duplicateMatches, setDuplicateMatches] = useState<{ employee: any; reasons: string[] }[]>([]);
+  const [duplicateConfirmed, setDuplicateConfirmed] = useState(false);
+  const [checkingDuplicates, setCheckingDuplicates] = useState(false);
   const [departments, setDepartments] = useState<{ _id: string; name: string }[]>([]);
   const [positions, setPositions] = useState<{ _id: string; name: string }[]>([]);
   const [documents, setDocuments] = useState<DocEntry[]>([{ title: '', file: null }]);
@@ -103,6 +111,10 @@ export default function EmployeeFormModal({ open, onClose, employee, onSaved }: 
   useEffect(() => {
     if (!open) return;
     setError('');
+    setDuplicateMatches([]);
+    setDuplicateConfirmed(false);
+    setCheckingDuplicates(false);
+    setCreatedEmployee(null);
     setActiveStep('personal');
     setCompleted({ personal: false, employment: false, documents: false });
     if (employee) {
@@ -149,6 +161,20 @@ export default function EmployeeFormModal({ open, onClose, employee, onSaved }: 
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     setForm({ ...form, [e.target.name]: e.target.value });
+    setDuplicateMatches([]);
+    setDuplicateConfirmed(false);
+  };
+
+  const reasonLabel = (reason: string): string => {
+    const keys: Record<string, any> = {
+      name: 'duplicateReasonName',
+      phone: 'duplicateReasonPhone',
+      accountNumber: 'duplicateReasonAccountNumber',
+      email: 'duplicateReasonEmail',
+      guarantorPhone: 'duplicateReasonGuarantorPhone',
+      guarantorName: 'duplicateReasonGuarantorName',
+    };
+    return keys[reason] ? t(keys[reason]) : reason;
   };
 
   const setFingerprint = (brought: boolean) => setForm({ ...form, fingerprint: brought });
@@ -202,18 +228,50 @@ export default function EmployeeFormModal({ open, onClose, employee, onSaved }: 
       goTo('personal');
       return;
     }
+    if (saving || checkingDuplicates) return;
     setError('');
+    if (!duplicateConfirmed) {
+      setCheckingDuplicates(true);
+      try {
+        const checkRes = await api.post('/employees/duplicates/check', {
+          firstName: form.firstName,
+          middleName: form.middleName,
+          lastName: form.lastName,
+          phone: form.phone,
+          email: form.email,
+          accountNumber: form.accountNumber,
+          excludeId: employee?._id,
+        });
+        const matches = checkRes.data?.data?.duplicates || [];
+        if (matches.length > 0) {
+          setDuplicateMatches(matches);
+          setCheckingDuplicates(false);
+          return;
+        }
+      } catch {
+        // The server checks again on save.
+      }
+      setCheckingDuplicates(false);
+    }
     setSaving(true);
     try {
-      const payload = { ...form, gender: form.gender || undefined, dateOfBirth: form.dateOfBirth || undefined, salary: Number(form.salary) };
+      const payload: any = {
+        ...form,
+        gender: form.gender || undefined,
+        dateOfBirth: form.dateOfBirth || undefined,
+        salary: Number(form.salary),
+      };
+      if (duplicateConfirmed) payload.forceDuplicate = true;
       let employeeId = employee?._id;
+      let created: any = null;
       if (isEdit && employeeId) {
         const res = await api.put(`/employees/${employeeId}`, payload);
         onSaved?.(res.data.data);
       } else {
         const res = await api.post('/employees', payload);
-        employeeId = res.data.data._id;
-        onSaved?.(res.data.data);
+        created = res.data.data;
+        employeeId = created._id;
+        onSaved?.(created);
       }
 
       for (const doc of documents) {
@@ -226,7 +284,13 @@ export default function EmployeeFormModal({ open, onClose, employee, onSaved }: 
           await api.post('/files', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
         }
       }
-      onClose();
+      if (created) {
+        // New employee: keep the modal open and guide the user to the two
+        // activation steps (guarantor + contract).
+        setCreatedEmployee(created);
+      } else {
+        onClose();
+      }
     } catch (err: any) {
       setError(err.response?.data?.message || t('failedSaveEmployee'));
     } finally {
@@ -238,10 +302,22 @@ export default function EmployeeFormModal({ open, onClose, employee, onSaved }: 
     <Modal
       open={open}
       onClose={() => { if (!saving) onClose(); }}
-      title={isEdit ? t('editEmployee') : t('createEmployee')}
-      subtitle={isEdit ? t('updatingEmployee', { name: `${form.firstName} ${form.middleName} ${form.lastName}`, code: form.employeeCode || '—' }) : t('registerNewMember')}
+      title={createdEmployee ? t('employeeCreatedTitle') : isEdit ? t('editEmployee') : t('createEmployee')}
+      subtitle={createdEmployee
+        ? `${[createdEmployee.firstName, createdEmployee.middleName, createdEmployee.lastName].filter(Boolean).join(' ')} (${createdEmployee.employeeCode || '—'})`
+        : isEdit ? t('updatingEmployee', { name: `${form.firstName} ${form.middleName} ${form.lastName}`, code: form.employeeCode || '—' }) : t('registerNewMember')}
       size="xl"
-      footer={
+      footer={createdEmployee ? (
+        <div className="flex justify-end w-full">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-6 py-2.5 rounded-xl bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 transition-colors"
+          >
+            {t('close')}
+          </button>
+        </div>
+      ) : (
         <div className="flex items-center justify-between w-full gap-3">
           {/* Step label of where you are — doubles as a progress caption */}
           <p className="text-xs text-muted hidden md:block">
@@ -276,14 +352,41 @@ export default function EmployeeFormModal({ open, onClose, employee, onSaved }: 
                 disabled={saving}
                 className="px-6 py-2.5 flex items-center gap-2 rounded-xl bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                {saving && <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
-                {saving ? t('saving') : isEdit ? t('updateEmployee') : t('createEmployee')}
+                {(saving || checkingDuplicates) && <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
+                {checkingDuplicates ? t('duplicateChecking') : saving ? t('saving') : isEdit ? t('updateEmployee') : t('createEmployee')}
               </button>
             )}
           </div>
         </div>
-      }
+      )}
     >
+      {createdEmployee ? (
+        <div className="space-y-5 py-2">
+          <div className="rounded-xl border border-primary-200 bg-primary-50/60 dark:border-primary-900 dark:bg-primary-950/30 p-4">
+            <p className="text-sm font-semibold text-ink">{t('nextStepsTitle')}</p>
+            <p className="text-xs text-muted mt-1">{t('nextStepsHint')}</p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {may('guarantor.manage') && <button
+              type="button"
+              onClick={() => { onClose(); navigate(`/employees/${createdEmployee._id}/guarantor`); }}
+              className="flex flex-col items-start gap-1 p-4 rounded-xl border-2 border-primary-500/40 bg-surface hover:bg-primary-500/5 text-left transition-colors"
+            >
+              <span className="text-sm font-semibold text-primary-700 dark:text-primary-300">{t('addGuarantor')}</span>
+              <span className="text-xs text-muted">{t('nextStepsGuarantorHint')}</span>
+            </button>}
+            {may('contract.create') && <button
+              type="button"
+              onClick={() => { onClose(); navigate(`/contracts/${createdEmployee._id}`); }}
+              className="flex flex-col items-start gap-1 p-4 rounded-xl border-2 border-primary-500/40 bg-surface hover:bg-primary-500/5 text-left transition-colors"
+            >
+              <span className="text-sm font-semibold text-primary-700 dark:text-primary-300">{t('nextCreateContract')}</span>
+              <span className="text-xs text-muted">{t('nextStepsContractHint')}</span>
+            </button>}
+          </div>
+        </div>
+      ) : (
+      <>
       {/* ── Stepper header ───────────────────────────────────────── */}
       <div className="flex items-start mb-6">
         {STEPS.map((step, i) => {
@@ -336,6 +439,29 @@ export default function EmployeeFormModal({ open, onClose, employee, onSaved }: 
 
       {error && (
         <div className="mb-5 bg-danger-subtle border border-danger-line text-danger-text px-4 py-3 rounded-xl text-sm">{error}</div>
+      )}
+
+      {duplicateMatches.length > 0 && (
+        <div className="mb-5 bg-warning-subtle border border-warning-line text-warning-text px-4 py-3 rounded-xl text-sm space-y-2">
+          <p className="font-semibold">{t('duplicateWarningTitle')}</p>
+          <p className="text-xs">{t('duplicateWarningHint')}</p>
+          <ul className="text-xs space-y-1 max-h-32 overflow-y-auto">
+            {duplicateMatches.slice(0, 8).map((m) => (
+              <li key={m.employee._id}>
+                <strong>{m.employee.fullName}</strong> ({m.employee.employeeCode}) — {m.reasons.map(reasonLabel).join(', ')}
+              </li>
+            ))}
+          </ul>
+          <label className="flex items-start gap-2 text-xs font-medium cursor-pointer">
+            <input
+              type="checkbox"
+              checked={duplicateConfirmed}
+              onChange={(e) => setDuplicateConfirmed(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>{t('duplicateConfirmLabel')}</span>
+          </label>
+        </div>
       )}
 
       {/* ── Sliding step panels ────────────────────────────────────── */}
@@ -463,6 +589,7 @@ export default function EmployeeFormModal({ open, onClose, employee, onSaved }: 
                   ))}
                 </select>
               </div>
+              {may('contract.read') && <>
               <div>
                 <label className="v-label">{t('bankName')}</label>
                 <select name="bankName" value={form.bankName} onChange={handleChange} className="v-input">
@@ -479,6 +606,7 @@ export default function EmployeeFormModal({ open, onClose, employee, onSaved }: 
                 <label className="v-label">{t('accountNumber')}</label>
                 <input type="text" name="accountNumber" value={form.accountNumber} onChange={handleChange} className="v-input" />
               </div>
+              </>}
             </div>
             <div className="mt-6 flex items-start gap-3 p-4 rounded-xl bg-primary-50/70 border border-primary-100">
               <svg className="w-5 h-5 text-primary-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -547,6 +675,8 @@ export default function EmployeeFormModal({ open, onClose, employee, onSaved }: 
           </div>
         </div>
       </div>
+      </>
+      )}
     </Modal>
   );
 }

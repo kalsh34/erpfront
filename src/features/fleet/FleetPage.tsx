@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, CalendarClock, Pencil, Plus, Wrench } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, LoadingSpinner, Modal, PageHeader, Tabs } from '../../components/ui';
-import { can, useAuthStore } from '../../stores/authStore';
-import { useUIStore } from '../../stores/uiStore';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, ArrowLeft, CalendarClock, Pencil, Plus, Wrench } from 'lucide-react';
+import { Badge, Button, Card, DateInput, DateText, EmptyState, LoadingSpinner, Modal, PageHeader, Tabs } from '../../components/ui';
+import { useCan } from '../../stores/authStore';
 import { useT } from '../../i18n';
-import { formatDisplayDate } from '../../lib/dates';
 import { fleetApi, unwrap, errOf, FleetVehicle, FleetDriver, FleetAssignment, FleetMaintenance } from './fleetApi';
 import { Input, LabeledSelect } from './uiBits';
 import { fullName } from '../../lib/personName';
@@ -26,16 +25,17 @@ const statusVariant = (status: string): 'default' | 'success' | 'warning' | 'dan
 
 export default function FleetPage() {
   const t = useT();
-  const { user } = useAuthStore();
-  const calendar = useUIStore((s) => s.calendar);
-  const setCalendar = useUIStore((s) => s.setCalendar);
-
-  const canManage = can(user?.permissions, 'fleet.manage');
-  const canAssign = can(user?.permissions, 'fleet.assign');
-  const canFuelManage = can(user?.permissions, 'fleet.fuel.manage', 'fleet.manage');
-  const canFuelApprove = can(user?.permissions, 'fleet.fuel.approve', 'fleet.manage');
-  const canFuelOverride = can(user?.permissions, 'fleet.fuel.override', 'fleet.manage');
-  const canSettingsManage = can(user?.permissions, 'fleet.settings.manage', 'fleet.manage');
+  const may = useCan();
+  const canManage = may('fleet.manage');
+  const canDriver = may('fleet.driver');
+  const canMaintain = may('fleet.maintenance');
+  const canDocument = may('fleet.document');
+  const canAssign = may('fleet.assign');
+  const canFuelManage = may('fleet.fuel.manage');
+  const canFuelDelete = may('fleet.fuel.delete');
+  const canFuelApprove = may('fleet.fuel.approve');
+  const canFuelOverride = may('fleet.fuel.override');
+  const canSettingsManage = may('fleet.settings.manage');
 
   const [tab, setTab] = useState('vehicles');
   const [error, setError] = useState<string | null>(null);
@@ -181,34 +181,20 @@ export default function FleetPage() {
 
   return (
     <div className="p-3 sm:p-6 space-y-5">
+      <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+        <ArrowLeft size={16} />
+        {t('dashboard')}
+      </Link>
       <PageHeader
         title={t('moduleFleet')}
         subtitle={t('moduleFleetSub')}
         action={(
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center rounded-xl border border-line bg-surface p-0.5" role="group" aria-label={t('fleetCalendar')}>
-              <button
-                type="button"
-                onClick={() => setCalendar('gregorian')}
-                aria-pressed={calendar === 'gregorian'}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-lg ${calendar === 'gregorian' ? 'bg-primary-600 text-white' : 'text-muted hover:text-ink'}`}
-              >
-                {t('fleetCalendarGregorian')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setCalendar('ethiopian')}
-                aria-pressed={calendar === 'ethiopian'}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-lg ${calendar === 'ethiopian' ? 'bg-primary-600 text-white' : 'text-muted hover:text-ink'}`}
-              >
-                {t('fleetCalendarEthiopian')}
-              </button>
-            </div>
             {canManage && <Button onClick={() => { clearMessages(); setForm({}); setVehicleModal(true); }}><Plus size={14} />{t('fleetAddVehicle')}</Button>}
-            {canManage && <Button variant="outline" onClick={() => { clearMessages(); setForm({}); setDriverModal(true); }}><Plus size={14} />{t('fleetAddDriver')}</Button>}
+            {canDriver && <Button variant="outline" onClick={() => { clearMessages(); setForm({}); setDriverModal(true); }}><Plus size={14} />{t('fleetAddDriver')}</Button>}
             {canAssign && <Button variant="outline" onClick={() => { clearMessages(); setForm({}); setAssignModal(true); }}><Plus size={14} />{t('fleetAssignVehicle')}</Button>}
-            {canManage && <Button variant="outline" onClick={() => { clearMessages(); setForm({}); setMaintenanceModal(true); }}><CalendarClock size={14} />{t('fleetAddMaintenance')}</Button>}
-            {canManage && <Button variant="outline" onClick={scanExpiry} disabled={busy}><AlertTriangle size={14} />{t('fleetScanExpiry')}</Button>}
+            {canMaintain && <Button variant="outline" onClick={() => { clearMessages(); setForm({}); setMaintenanceModal(true); }}><CalendarClock size={14} />{t('fleetAddMaintenance')}</Button>}
+            {canDocument && <Button variant="outline" onClick={scanExpiry} disabled={busy}><AlertTriangle size={14} />{t('fleetScanExpiry')}</Button>}
           </div>
         )}
       />
@@ -246,6 +232,7 @@ export default function FleetPage() {
           drivers={drivers}
           assignments={assignments}
           canManage={canFuelManage}
+          canDelete={canFuelDelete}
           canApprove={canFuelApprove}
           canOverride={canFuelOverride}
           onNotice={setNotice}
@@ -321,7 +308,7 @@ export default function FleetPage() {
                           <td className="px-4 py-3 font-medium text-ink">{v?.plateNumber || (a.vehicleId as string)}</td>
                           <td className="px-4 py-3 text-muted">{d && emp ? `${fullName(emp)} (${emp.employeeCode})` : (a.driverId as string)}</td>
                           <td className="px-4 py-3 text-muted">{a.purpose || '—'}</td>
-                          <td className="px-4 py-3 text-muted">{formatDisplayDate(a.effectiveFrom)}</td>
+                          <td className="px-4 py-3 text-muted"><DateText value={a.effectiveFrom} /></td>
                           <td className="px-4 py-3 text-right">
                             {canAssign && <Button variant="outline" size="sm" disabled={busy} onClick={() => endAssignment(a._id)}>{t('fleetEndAssignment')}</Button>}
                           </td>
@@ -348,9 +335,9 @@ export default function FleetPage() {
                           <td className="px-4 py-3 font-medium text-ink">{v?.plateNumber || (m.vehicleId as string)}</td>
                           <td className="px-4 py-3 text-muted">{m.maintenanceType}</td>
                           <td className="px-4 py-3"><Badge variant={m.status === 'COMPLETED' ? 'success' : m.status === 'SCHEDULED' ? 'info' : 'warning'}>{m.status}</Badge></td>
-                          <td className="px-4 py-3 text-muted">{m.scheduledDate ? new Date(m.scheduledDate).toLocaleDateString() : '—'}</td>
+                          <td className="px-4 py-3 text-muted"><DateText value={m.scheduledDate} /></td>
                           <td className="px-4 py-3 text-right">
-                            {canManage && m.status === 'SCHEDULED' && (
+                            {canMaintain && m.status === 'SCHEDULED' && (
                               <Button variant="outline" size="sm" disabled={busy} onClick={() => completeMaintenance(m._id)}>
                                 <Wrench size={12} />{t('fleetCompleteMaintenance')}
                               </Button>
@@ -377,7 +364,7 @@ export default function FleetPage() {
                         <td className="px-4 py-3 font-medium text-ink">{driverName(d)}</td>
                         <td className="px-4 py-3 text-muted">{d.licenseNumber}{d.licenseType ? ` · ${d.licenseType}` : ''}</td>
                         <td className="px-4 py-3"><Badge variant={d.isAvailable ? 'success' : 'warning'}>{d.isAvailable ? t('fleetAvailable') : t('fleetAssigned')}</Badge></td>
-                        <td className="px-4 py-3 text-muted">{d.licenseExpiry ? new Date(d.licenseExpiry).toLocaleDateString() : '—'}</td>
+                        <td className="px-4 py-3 text-muted"><DateText value={d.licenseExpiry} /></td>
                       </tr>
                     ))}
                   </tbody>
@@ -446,7 +433,7 @@ export default function FleetPage() {
           <Input label={t('employeeId')} value={form.employeeId || ''} onChange={(e) => setF('employeeId', e.target.value)} placeholder="Mongo ObjectId of an ACTIVE employee" />
           <Input label={t('fleetLicense')} value={form.licenseNumber || ''} onChange={(e) => setF('licenseNumber', e.target.value)} />
           <Input label={t('fleetType')} value={form.licenseType || ''} onChange={(e) => setF('licenseType', e.target.value)} />
-          <Input label={t('fleetLicenseExpiry')} type="date" value={form.licenseExpiry || ''} onChange={(e) => setF('licenseExpiry', e.target.value)} />
+          <DateInput label={t('fleetLicenseExpiry')} value={form.licenseExpiry || ''} onChange={(v) => setF('licenseExpiry', v)} />
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" disabled={busy} onClick={() => setDriverModal(false)}>{t('cancel')}</Button>
             <Button disabled={busy || !form.employeeId || !form.licenseNumber} onClick={addDriver}>{busy ? t('saving') : t('fleetAddDriver')}</Button>
@@ -484,7 +471,7 @@ export default function FleetPage() {
             <option value="">{t('fleetSelectType')}</option>
             {MAINTENANCE_TYPES.map((mt) => <option key={mt} value={mt}>{mt}</option>)}
           </LabeledSelect>
-          <Input label={t('fleetScheduledDate')} type="date" value={form.scheduledDate || ''} onChange={(e) => setF('scheduledDate', e.target.value)} />
+          <DateInput label={t('fleetScheduledDate')} value={form.scheduledDate || ''} onChange={(v) => setF('scheduledDate', v)} />
           <Input label={t('fleetServiceCenter')} value={form.serviceCenter || ''} onChange={(e) => setF('serviceCenter', e.target.value)} />
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" disabled={busy} onClick={() => setMaintenanceModal(false)}>{t('cancel')}</Button>

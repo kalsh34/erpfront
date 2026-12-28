@@ -10,7 +10,7 @@ interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 export function Select({ label, error, placeholder, className = '', children, ...props }: SelectProps) {
   return (
     <div className="w-full">
-      {label && <label className="v-label">{label}</label>}
+      {label && <label htmlFor={props.id} className="v-label">{label}</label>}
       <select
         className={`v-input appearance-none cursor-pointer ${error ? 'border-red-300 focus:border-red-400 focus:ring-red-500/10' : ''} ${className}`}
         {...props}

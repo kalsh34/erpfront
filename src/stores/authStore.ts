@@ -12,8 +12,12 @@ interface User {
   employeeId?: string;
   phone?: string;
   avatarUrl?: string;
-  /** Effective per-user permissions (role defaults + module grants − denies). */
+  /** Exactly what this account may do: the actions ticked for it on the accounts page. */
   permissions?: string[];
+  /** Whole modules given the old way, before access was ticked action by action. */
+  moduleGrants?: string[];
+  /** Whoever prepares something cannot approve it. */
+  twoPersonRule?: boolean;
 }
 
 interface AuthState {
@@ -32,9 +36,15 @@ export function can(permissions: string[] | undefined, ...required: string[]): b
   return required.some((p) => permissions.includes(p));
 }
 
+/** For buttons: `const may = useCan(); may('contract.create')`. */
+export function useCan() {
+  const permissions = useAuthStore((s) => s.user?.permissions);
+  return (...required: string[]) => can(permissions, ...required);
+}
+
 export const useAuthStore = create<AuthState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       token: null,
       user: null,
       isAuthenticated: false,
@@ -52,9 +62,12 @@ export const useAuthStore = create<AuthState>()(
       fetchMe: async () => {
         try {
           const res = await api.get('/auth/me');
-          set({ user: res.data.data, isAuthenticated: true });
-        } catch {
-          set({ token: null, user: null, isAuthenticated: false });
+          // Runs again and again to pick up changed access, so an unchanged
+          // answer must not make every open page redraw.
+          if (JSON.stringify(res.data.data) !== JSON.stringify(get().user)) set({ user: res.data.data, isAuthenticated: true });
+        } catch (error: any) {
+          // Signed out only when the server says so, not when it cannot be reached.
+          if ([401, 403].includes(error?.response?.status)) set({ token: null, user: null, isAuthenticated: false });
         }
       },
 

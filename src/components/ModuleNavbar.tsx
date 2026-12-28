@@ -1,9 +1,11 @@
 import { NavLink, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
+import { mayOpen } from '../config/access';
 import { useT } from '../i18n';
 import { ThemeToggle, LanguageToggle } from './ThemeToggle';
+import { CalendarToggle } from './ui/CalendarDate';
 import { NotificationBell } from './NotificationBell';
-import { SosAlertBanner } from './SosAlertBanner';
+// import { SosAlertBanner } from './SosAlertBanner';
 import { LogOut, ArrowLeft } from 'lucide-react';
 import type { ModuleGroup } from '../config/modules';
 import type { DictKey } from '../i18n';
@@ -52,6 +54,7 @@ export default function ModuleNavbar({ moduleGroup }: Props) {
         </button>
 
         <div className="flex items-center gap-3 sm:gap-4">
+          <CalendarToggle />
           <LanguageToggle />
           <ThemeToggle />
           <NotificationBell />
@@ -90,8 +93,8 @@ export default function ModuleNavbar({ moduleGroup }: Props) {
       {moduleGroup.subFeatures && moduleGroup.subFeatures.length > 1 && (
         <div className="flex items-center gap-1 px-4 sm:px-6 md:px-8 border-t border-line/60 bg-subtle/30 overflow-x-auto overflow-y-hidden no-scrollbar">
           {moduleGroup.subFeatures
-            // Per-sub-feature role scope (e.g. Guard Patrols hidden from OPERATIONS).
-            .filter((sf) => !sf.roles || !user || sf.roles.includes(user.role as any))
+            // Only the pages this account may open (config/access.ts).
+            .filter((sf) => mayOpen(user, sf.route, sf.roles))
             .map((sf) => {
             const sfPath = sf.route.split('?')[0];
             const isActive =
@@ -117,8 +120,8 @@ export default function ModuleNavbar({ moduleGroup }: Props) {
         </div>
       )}
 
-      {/* Live SOS alerts raised by guards at any site (Operations module only). */}
-      {moduleGroup.id === 'ops' && <SosAlertBanner />}
+      {/* SOS alerts are commented out for now. */}
+      {/* {moduleGroup.id === 'ops' && <SosAlertBanner />} */}
     </div>
   );
 }

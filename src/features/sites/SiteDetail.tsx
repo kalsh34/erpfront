@@ -1,12 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Modal } from '../../components/ui';
+import { DateInput, DateText, Modal, calendarDateText } from '../../components/ui';
 import api from '../../lib/api';
 import { fullName } from '../../lib/personName';
 import { ChangePostModal } from '../guards/ChangePostModal';
-import SiteSosBanner from '../sos/SiteSosBanner';
-import { can, useAuthStore } from '../../stores/authStore';
-import { PERMISSIONS } from '../../types';
+import GuardAssignSelect from './GuardAssignSelect';
+// SOS banner is commented out for now.
+// import SiteSosBanner from '../sos/SiteSosBanner';
+import { useCan } from '../../stores/authStore';
+import { useLang, useT } from '../../i18n';
+import { useUIStore } from '../../stores/uiStore';
 
 interface Site {
   _id: string;
@@ -43,14 +46,17 @@ interface ShiftAssignment {
 
 interface PrimaryAssignment {
   _id: string;
-  guardId: { _id: string; firstName: string; lastName: string; employeeCode: string; status: string } | string;
+  guardId: { _id: string; firstName: string; middleName?: string; lastName: string; employeeCode: string; status: string; gender?: 'MALE' | 'FEMALE' } | string;
   role: string;
+  isPrimary: boolean;
   standardMonthlyHours: number;
   hourlyRate: number;
   effectiveFrom: string;
   effectiveTo?: string;
   isCurrent: boolean;
 }
+
+type AssignPost = 'GUARD' | 'SITE_LEADER' | 'SHIFT_LEADER' | 'SUPERVISOR';
 
 interface SiteNoteRec {
   _id: string;
@@ -130,19 +136,14 @@ function getTemplateTime(t: any): string {
   if (!t || typeof t === 'string') return '';
   return `${t.startTime || ''}–${t.endTime || ''}`;
 }
-/** Local calendar date from stored ISO/Date string (never toISOString on a Date). */
-function localDate(iso?: string): string {
-  if (!iso) return '—';
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso));
-  if (m) return `${m[2]}/${m[3]}/${m[1]}`;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`;
-}
-
 export default function SiteDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const t = useT();
+  const lang = useLang();
+  const calendar = useUIStore((s) => s.calendar);
+  /** Stored date shown in the selected calendar. */
+  const localDate = (iso?: string): string => (iso ? calendarDateText(iso, calendar, lang) : '—');
   const [data, setData] = useState<SiteDetailData | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<string>('overview');
@@ -154,8 +155,8 @@ export default function SiteDetail() {
   const [noteText, setNoteText] = useState('');
   const [noteDate, setNoteDate] = useState(new Date().toISOString().split('T')[0]);
   const [addNoteOpen, setAddNoteOpen] = useState(false);
-  const { user } = useAuthStore();
-  const canAssignGuard = can(user?.permissions, PERMISSIONS.GUARD_ASSIGN_SITE);
+  const may = useCan();
+  const canAssignGuard = may('guard.assign-site');
   const [notice, setNotice] = useState('');
 
   // Assign-guard flow — same endpoint as the Sites table row action, so the
@@ -163,7 +164,7 @@ export default function SiteDetail() {
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignGuards, setAssignGuards] = useState<any[]>([]);
   const [assignGuardId, setAssignGuardId] = useState('');
-  const [assignRole, setAssignRole] = useState<'GUARD' | 'SUPERVISOR'>('GUARD');
+  const [assignRole, setAssignRole] = useState<AssignPost>('GUARD');
   const [assignFrom, setAssignFrom] = useState(new Date().toLocaleDateString('en-CA'));
   const [assignLoading, setAssignLoading] = useState(false);
   const [assignSaving, setAssignSaving] = useState(false);
@@ -251,7 +252,7 @@ export default function SiteDetail() {
       // /guards returns { employee, profile, currentAssignments } rows — flatten
       // the employee so the picker has _id, names and the current assignments.
       const rows = (res.data.data || []).map((r: any) => (r && r.employee
-        ? { ...r.employee, currentAssignments: r.currentAssignments || [] }
+        ? { ...r.employee, profile: r.profile, currentAssignments: r.currentAssignments || [] }
         : r));
       setAssignGuards(rows);
     } catch (e: any) {
@@ -268,13 +269,14 @@ export default function SiteDetail() {
     setAssignError('');
     const guard = assignGuards.find((g) => g._id === assignGuardId);
     try {
-      await api.post('/guards/assign-site', {
+      const res = await api.post('/guards/assign-site', {
         guardId: assignGuardId,
         siteId: id,
         effectiveFrom: assignFrom,
         role: assignRole,
       });
-      setNotice(`${guard ? fullName(guard) : 'Guard'} assigned to ${data?.site?.siteName || 'this site'}.`);
+      const assigned = res.data?.data;
+      setNotice(`${guard ? fullName(guard) : 'Guard'} assigned to ${data?.site?.siteName || 'this site'} as ${assigned?.isPrimary ? t('guardTypePrimary').toLowerCase() : t('guardTypeAdditional').toLowerCase()}.`);
       setAssignOpen(false);
       await fetchDetail();
     } catch (e: any) {
@@ -303,8 +305,100 @@ export default function SiteDetail() {
 
   const { site, activeAssignments, currentAssignments, pastAssignments, recentNotes, rotationAssignments, priceHistory } = data;
   const isInactive = site.status === 'INACTIVE';
-  const guardsList = isInactive ? pastAssignments : currentAssignments;
-  const pct = site.agreedManpower > 0 ? Math.round((site.actualManpower / site.agreedManpower) * 100) : 0;
+  const siteGuards = isInactive ? pastAssignments : currentAssignments;
+  const primaryGuards = siteGuards.filter((a) => a.isPrimary);
+  const otGuards = siteGuards.filter((a) => !a.isPrimary);
+  const guardCount = primaryGuards.length;
+  const otCount = otGuards.length;
+  const pct = site.agreedManpower > 0 ? Math.round((guardCount / site.agreedManpower) * 100) : 0;
+
+  const guardGender = (a: PrimaryAssignment) => {
+    const g = a.guardId as any;
+    return g && typeof g === 'object' ? (g.gender as 'MALE' | 'FEMALE' | undefined) : undefined;
+  };
+  const postLabel = (a: PrimaryAssignment) => {
+    if (a.role === 'SITE_LEADER') return t('gpRoleSiteLeader');
+    if (a.role === 'SHIFT_LEADER') return t('gpRoleShiftLeader');
+    if (a.role === 'SUPERVISOR') return t('gpRoleSupervisor');
+    const gender = guardGender(a);
+    if (gender === 'FEMALE') return t('gpRoleGuardFemale');
+    if (gender === 'MALE') return t('gpRoleGuardMale');
+    return t('gpRoleGuard');
+  };
+  const postBadgeClass = (role: string) => {
+    if (role === 'SUPERVISOR') return 'bg-amber-100 text-amber-700';
+    if (role === 'SITE_LEADER' || role === 'SHIFT_LEADER') return 'bg-info-subtle text-info-text';
+    return 'bg-subtle text-muted';
+  };
+  const renderGuardTable = (rows: PrimaryAssignment[], allowChangePost: boolean) => (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="bg-canvas border-b border-line">
+            <th className="text-left py-3 px-6 text-[11px] font-semibold text-muted uppercase tracking-wider">Guard</th>
+            <th className="text-left py-3 px-6 text-[11px] font-semibold text-muted uppercase tracking-wider">{t('guardAssignmentType')}</th>
+            <th className="text-left py-3 px-6 text-[11px] font-semibold text-muted uppercase tracking-wider">{t('sitePost')}</th>
+            <th className="text-left py-3 px-6 text-[11px] font-semibold text-muted uppercase tracking-wider">Status</th>
+            <th className="text-left py-3 px-6 text-[11px] font-semibold text-muted uppercase tracking-wider">Monthly Hours</th>
+            <th className="text-left py-3 px-6 text-[11px] font-semibold text-muted uppercase tracking-wider">Hourly Rate</th>
+            <th className="text-left py-3 px-6 text-[11px] font-semibold text-muted uppercase tracking-wider">Effective From</th>
+            {isInactive && (
+              <th className="text-left py-3 px-6 text-[11px] font-semibold text-muted uppercase tracking-wider">Relieved</th>
+            )}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {rows.map(a => (
+            <tr key={a._id} className="hover:bg-subtle/60 transition-colors">
+              <td className="py-3 px-6">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-400 to-primary-600 text-white flex items-center justify-center text-xs font-bold">{getGuardName(a.guardId).split(' ').map(n => n[0]).join('').slice(0, 2)}</div>
+                  <div>
+                    <span className="font-medium text-ink">{getGuardName(a.guardId)}</span>
+                    <div className="text-[10px] text-muted">{getGuardCode(a.guardId)}</div>
+                  </div>
+                </div>
+              </td>
+              <td className="py-3 px-6">
+                <span
+                  className={`inline-flex text-[10px] font-bold px-2 py-0.5 rounded-lg ${
+                    a.isPrimary
+                      ? 'bg-success-subtle text-success-text'
+                      : 'bg-warning-subtle text-warning-text'
+                  }`}
+                >
+                  {a.isPrimary ? t('guardTypePrimary') : t('guardTypeAdditional')}
+                </span>
+              </td>
+              <td className="py-3 px-6">
+                <div className="flex items-center gap-2">
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg ${postBadgeClass(a.role)}`}>{postLabel(a)}</span>
+                  {allowChangePost && !isInactive && canAssignGuard && (
+                    <button
+                      onClick={() => setChangePost(a)}
+                      className="text-[11px] font-medium text-warning-text hover:underline"
+                      title="Change this guard's post at the site, effective from the 1st of a month"
+                    >
+                      {t('cpChangePost')}
+                    </button>
+                  )}
+                </div>
+              </td>
+              <td className="py-3 px-6">
+                <span className="text-xs text-muted">{(a.guardId as any)?.status || '—'}</span>
+              </td>
+              <td className="py-3 px-6 text-xs text-muted">{a.standardMonthlyHours}h</td>
+              <td className="py-3 px-6 text-xs text-muted">{a.hourlyRate > 0 ? `${a.hourlyRate.toFixed(2)}/hr` : '—'}</td>
+              <td className="py-3 px-6 text-xs text-muted">{localDate(a.effectiveFrom)}</td>
+              {isInactive && (
+                <td className="py-3 px-6 text-xs text-danger-text">{a.effectiveTo ? localDate(a.effectiveTo) : localDate(site.deactivatedAt)}</td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-canvas ">
@@ -315,8 +409,8 @@ export default function SiteDetail() {
           Back to Sites
         </button>
 
-        {/* A guard pressed SOS from this site and Operations has not closed it yet. */}
-        <SiteSosBanner siteId={site._id} />
+        {/* SOS banner is commented out for now. */}
+        {/* <SiteSosBanner siteId={site._id} /> */}
 
         {/* Hero Header */}
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-primary-600 via-primary-700 to-primary-800 p-6 text-white">
@@ -352,7 +446,7 @@ export default function SiteDetail() {
                   Assign Guard
                 </button>
               )}
-              {!editing ? (
+              {!may('site.update') ? null : !editing ? (
                 <button onClick={() => setEditing(true)} className="h-9 px-4 rounded-xl bg-white/15 backdrop-blur-sm text-white text-sm font-medium hover:bg-white/25 transition-all border border-white/20 flex items-center gap-2">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                   Edit
@@ -366,10 +460,10 @@ export default function SiteDetail() {
                   <button onClick={() => { setEditing(false); setForm({ siteCode: site.siteCode, siteName: site.siteName, client: site.client || '', location: site.location, siteType: site.siteType, agreedManpower: site.agreedManpower, actualManpower: site.actualManpower, maleCount: site.maleCount ?? 0, femaleCount: site.femaleCount ?? 0, contactPerson: site.contactPerson || '', contactPhone: site.contactPhone || '', address: site.address || '', status: site.status }); setError(''); }} className="h-9 px-4 rounded-xl bg-white/15 text-white text-sm font-medium hover:bg-white/25 transition-all border border-white/20">Cancel</button>
                 </>
               )}
-              <button onClick={() => setDeleteOpen(true)} className="h-9 px-4 rounded-xl bg-red-500/20 text-white text-sm font-medium hover:bg-red-500/30 transition-all border border-red-400/30 flex items-center gap-2">
+              {may('site.delete') && <button onClick={() => setDeleteOpen(true)} className="h-9 px-4 rounded-xl bg-red-500/20 text-white text-sm font-medium hover:bg-red-500/30 transition-all border border-red-400/30 flex items-center gap-2">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                 Deactivate
-              </button>
+              </button>}
             </div>
           </div>
         </div>
@@ -385,14 +479,18 @@ export default function SiteDetail() {
         )}
 
         {/* Today's Summary Cards */}
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-surface rounded-2xl p-5 shadow-sm border border-line">
             <div className="text-2xl font-bold text-primary-600">{site.agreedManpower}</div>
             <div className="text-[11px] text-muted font-medium uppercase tracking-wider mt-0.5">Required Guards</div>
           </div>
           <div className="bg-surface rounded-2xl p-5 shadow-sm border border-line">
-            <div className="text-2xl font-bold text-ink">{guardsList.length}</div>
-            <div className="text-[11px] text-muted font-medium uppercase tracking-wider mt-0.5">{isInactive ? 'Former Guards' : 'Assigned Guards'}</div>
+            <div className="text-2xl font-bold text-ink">{guardCount}</div>
+            <div className="text-[11px] text-muted font-medium uppercase tracking-wider mt-0.5">{isInactive ? t('siteFormerGuards') : t('siteAssignedGuards')}</div>
+          </div>
+          <div className="bg-surface rounded-2xl p-5 shadow-sm border border-line">
+            <div className="text-2xl font-bold text-warning-text">{otCount}</div>
+            <div className="text-[11px] text-muted font-medium uppercase tracking-wider mt-0.5">{t('siteOtWorkers')}</div>
           </div>
           <div className="bg-surface rounded-2xl p-5 shadow-sm border border-line">
             <div className={`text-2xl font-bold ${pct >= 90 ? 'text-emerald-600' : pct >= 60 ? 'text-amber-600' : 'text-danger-text'}`}>{pct}%</div>
@@ -547,7 +645,7 @@ export default function SiteDetail() {
               <div className="bg-surface rounded-2xl p-6 shadow-sm border border-line">
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="text-lg font-bold text-ink">Recent Notes</h2>
-                  <button onClick={() => setAddNoteOpen(true)} className="text-xs text-primary-600 hover:text-primary-800 font-medium">+ Add</button>
+                  {may('site.note') && <button onClick={() => setAddNoteOpen(true)} className="text-xs text-primary-600 hover:text-primary-800 font-medium">+ Add</button>}
                 </div>
                 {recentNotes.length === 0 ? (
                   <p className="text-sm text-muted py-4 text-center">No notes yet</p>
@@ -571,7 +669,8 @@ export default function SiteDetail() {
                 <h2 className="text-lg font-bold text-ink mb-4">Statistics</h2>
                 <div className="space-y-3 text-sm">
                   <div className="flex justify-between"><span className="text-muted">Active Assignments</span><span className="font-medium">{activeAssignments.length}</span></div>
-                  <div className="flex justify-between"><span className="text-muted">Primary Assignments</span><span className="font-medium">{guardsList.length}</span></div>
+                  <div className="flex justify-between"><span className="text-muted">{t('sitePrimaryGuards')}</span><span className="font-medium">{guardCount}</span></div>
+                  <div className="flex justify-between"><span className="text-muted">{t('siteOtWorkers')}</span><span className="font-medium">{otCount}</span></div>
                   <div className="flex justify-between"><span className="text-muted">Rotation Entries</span><span className="font-medium">{rotationAssignments.length}</span></div>
                   {site.deactivatedAt && (
                     <div className="flex justify-between pt-2 border-t border-line"><span className="text-muted">Deactivated</span><span className="font-medium text-danger-text">{localDate(site.deactivatedAt)}</span></div>
@@ -680,7 +779,6 @@ export default function SiteDetail() {
                       <tbody className="divide-y divide-line">
                         {dates.map((dateKey, di) => {
                           const dayAssigns = groups[dateKey] || [];
-                          const dayDate = new Date(dateKey + 'T12:00:00');
                           const isToday = dateKey === new Date().toISOString().split('T')[0];
                           const byGuard: Record<string, any> = {};
                           dayAssigns.forEach((a: any) => {
@@ -692,7 +790,7 @@ export default function SiteDetail() {
                             <tr key={dateKey} className={`hover:bg-subtle/60 ${isToday ? 'bg-primary-50/60 font-semibold' : ''}`}>
                               <td className="px-3 py-2 font-bold text-muted border border-line">{di + 1}.</td>
                               <td className={`px-3 py-2 font-medium border border-line ${isToday ? 'text-primary-700' : 'text-ink'}`}>
-                                {dayDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                                {calendarDateText(dateKey, calendar, lang)}
                               </td>
                               {guardList.map((g) => {
                                 const a = byGuard[g.id];
@@ -755,7 +853,7 @@ export default function SiteDetail() {
                             <span className="px-2 py-0.5 rounded-lg text-xs font-medium bg-primary-50 text-primary-700">{getTemplateName(a.shiftTemplateId)}</span>
                           </td>
                           <td className="py-3 px-6 text-muted text-xs">{getTemplateTime(a.shiftTemplateId)}</td>
-                          <td className="py-3 px-6 text-muted text-xs">{new Date(a.startDate).toLocaleDateString()}</td>
+                          <td className="py-3 px-6 text-muted text-xs"><DateText value={a.startDate} /></td>
                           <td className="py-3 px-6">
                             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg ${a.source === 'ROTATION' ? 'bg-violet-100 text-violet-700' : 'bg-subtle text-muted'}`}>{a.source || 'MANUAL'}</span>
                           </td>
@@ -779,13 +877,9 @@ export default function SiteDetail() {
               <div className="px-6 py-4 border-b border-line flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-bold text-ink">
-                    {isInactive ? `Guards Who Worked Here (${guardsList.length})` : `Assigned Guards (${guardsList.length})`}
+                    {`${t('sitePrimaryGuards')} (${guardCount})`}
                   </h2>
-                  <p className="text-xs text-muted mt-0.5">
-                    {isInactive
-                      ? 'Site is inactive — showing guards who were assigned before deactivation (history)'
-                      : 'Guards with primary site assignment at this location'}
-                  </p>
+                  <p className="text-xs text-muted mt-0.5">{t('sitePrimaryGuardsNote')}</p>
                 </div>
                 {!isInactive && canAssignGuard && (
                   <button
@@ -797,7 +891,7 @@ export default function SiteDetail() {
                   </button>
                 )}
               </div>
-              {guardsList.length === 0 ? (
+              {primaryGuards.length === 0 ? (
                 <div className="py-16 text-center text-sm text-muted">
                   <p>{isInactive ? 'No guard history for this site' : 'No guards currently assigned to this site'}</p>
                   {!isInactive && canAssignGuard && (
@@ -809,64 +903,18 @@ export default function SiteDetail() {
                     </button>
                   )}
                 </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="bg-canvas border-b border-line">
-                        <th className="text-left py-3 px-6 text-[11px] font-semibold text-muted uppercase tracking-wider">Guard</th>
-                        <th className="text-left py-3 px-6 text-[11px] font-semibold text-muted uppercase tracking-wider">Role</th>
-                        <th className="text-left py-3 px-6 text-[11px] font-semibold text-muted uppercase tracking-wider">Status</th>
-                        <th className="text-left py-3 px-6 text-[11px] font-semibold text-muted uppercase tracking-wider">Monthly Hours</th>
-                        <th className="text-left py-3 px-6 text-[11px] font-semibold text-muted uppercase tracking-wider">Hourly Rate</th>
-                        <th className="text-left py-3 px-6 text-[11px] font-semibold text-muted uppercase tracking-wider">Effective From</th>
-                        {isInactive && (
-                          <th className="text-left py-3 px-6 text-[11px] font-semibold text-muted uppercase tracking-wider">Relieved</th>
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-line">
-                      {guardsList.map(a => (
-                        <tr key={a._id} className="hover:bg-subtle/60 transition-colors">
-                          <td className="py-3 px-6">
-                            <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-400 to-primary-600 text-white flex items-center justify-center text-xs font-bold">{getGuardName(a.guardId).split(' ').map(n => n[0]).join('').slice(0, 2)}</div>
-                              <div>
-                                <span className="font-medium text-ink">{getGuardName(a.guardId)}</span>
-                                <div className="text-[10px] text-muted">{getGuardCode(a.guardId)}</div>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="py-3 px-6">
-                            <div className="flex items-center gap-2">
-                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg ${a.role === 'SUPERVISOR' ? 'bg-amber-100 text-amber-700' : 'bg-subtle text-muted'}`}>{a.role}</span>
-                              {!isInactive && (
-                                <button
-                                  onClick={() => setChangePost(a)}
-                                  className="text-[11px] font-medium text-warning-text hover:underline"
-                                  title="Change this guard's post at the site, effective from the 1st of a month"
-                                >
-                                  Change post
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                          <td className="py-3 px-6">
-                            <span className="text-xs text-muted">{(a.guardId as any)?.status || '—'}</span>
-                          </td>
-                          <td className="py-3 px-6 text-xs text-muted">{a.standardMonthlyHours}h</td>
-                          <td className="py-3 px-6 text-xs text-muted">{a.hourlyRate > 0 ? `${a.hourlyRate.toFixed(2)}/hr` : '—'}</td>
-                          <td className="py-3 px-6 text-xs text-muted">{localDate(a.effectiveFrom)}</td>
-                          {isInactive && (
-                            <td className="py-3 px-6 text-xs text-danger-text">{a.effectiveTo ? localDate(a.effectiveTo) : localDate(site.deactivatedAt)}</td>
-                          )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              ) : renderGuardTable(primaryGuards, true)}
             </div>
+
+            {otGuards.length > 0 && (
+              <div className="bg-surface rounded-2xl shadow-sm border border-line overflow-hidden">
+                <div className="px-6 py-4 border-b border-line">
+                  <h2 className="text-lg font-bold text-ink">{`${t('siteOtWorkers')} (${otCount})`}</h2>
+                  <p className="text-xs text-muted mt-0.5">{t('siteOtWorkersNote')}</p>
+                </div>
+                {renderGuardTable(otGuards, false)}
+              </div>
+            )}
 
             {/* Rotation Assignments */}
             {rotationAssignments.length > 0 && (
@@ -892,7 +940,7 @@ export default function SiteDetail() {
                             <span className="text-[10px] text-muted ml-1.5">{getGuardCode(a.guardId)}</span>
                           </td>
                           <td className="py-3 px-6 text-xs text-muted">{getTemplateName(a.shiftTemplateId)} ({getTemplateTime(a.shiftTemplateId)})</td>
-                          <td className="py-3 px-6 text-xs text-muted">{new Date(a.date).toLocaleDateString()}</td>
+                          <td className="py-3 px-6 text-xs text-muted"><DateText value={a.date} /></td>
                         </tr>
                       ))}
                     </tbody>
@@ -908,10 +956,10 @@ export default function SiteDetail() {
           <div className="bg-surface rounded-2xl shadow-sm border border-line overflow-hidden">
             <div className="px-6 py-4 border-b border-line flex items-center justify-between">
               <h2 className="text-lg font-bold text-ink">Site Notes ({recentNotes.length})</h2>
-              <button onClick={() => setAddNoteOpen(true)} className="h-9 px-4 rounded-xl bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 transition-all flex items-center gap-2">
+              {may('site.note') && <button onClick={() => setAddNoteOpen(true)} className="h-9 px-4 rounded-xl bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 transition-all flex items-center gap-2">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" /></svg>
                 Add Note
-              </button>
+              </button>}
             </div>
             {recentNotes.length === 0 ? (
               <div className="py-16 text-center text-sm text-muted">No notes recorded for this site</div>
@@ -967,44 +1015,39 @@ export default function SiteDetail() {
             )}
             <div>
               <label className="v-label v-label--required">Guard</label>
-              <select
+              <GuardAssignSelect
+                guards={assignGuards}
+                siteId={id}
                 value={assignGuardId}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setAssignGuardId(id);
+                loading={assignLoading}
+                onChange={(guardId) => {
+                  setAssignGuardId(guardId);
                   // A roster site leader defaults to the supervisor post (and its higher rate tier).
-                  const picked: any = assignGuards.find((g) => g._id === id);
+                  const picked: any = assignGuards.find((g) => g._id === guardId);
                   const position = picked?.profile?.position || picked?.position;
-                  setAssignRole(position === 'SITE_LEADER' ? 'SUPERVISOR' : 'GUARD');
+                  setAssignRole(
+                    position === 'SITE_LEADER' || position === 'SHIFT_LEADER' || position === 'SUPERVISOR'
+                      ? position
+                      : 'GUARD',
+                  );
                 }}
-                disabled={assignLoading}
-                className="v-input cursor-pointer"
-              >
-                <option value="">{assignLoading ? 'Loading guards…' : 'Select a guard'}</option>
-                {assignGuards
-                  .filter((g) => !(g.currentAssignments || []).some(
-                    (a: any) => (typeof a.siteId === 'object' && a.siteId ? a.siteId._id : a.siteId) === id,
-                  ))
-                  .map((g) => (
-                    <option key={g._id} value={g._id}>{fullName(g)} ({g.employeeCode})</option>
-                  ))}
-              </select>
-              <p className="text-[11px] text-muted mt-1">Guards already assigned to this site are hidden.</p>
+              />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="v-label v-label--required">Start date</label>
-                <input type="date" value={assignFrom} onChange={(e) => setAssignFrom(e.target.value)} className="v-input" />
+                <DateInput label="Start date" required value={assignFrom} onChange={setAssignFrom} />
               </div>
               <div>
-                <label className="v-label">Role at site</label>
+                <label className="v-label">{t('siteRoleAtSite')}</label>
                 <select
                   value={assignRole}
-                  onChange={(e) => setAssignRole(e.target.value as 'GUARD' | 'SUPERVISOR')}
+                  onChange={(e) => setAssignRole(e.target.value as AssignPost)}
                   className="v-input cursor-pointer"
                 >
-                  <option value="GUARD">Guard</option>
-                  <option value="SUPERVISOR">Supervisor</option>
+                  <option value="GUARD">{t('gpRoleGuard')}</option>
+                  <option value="SITE_LEADER">{t('gpRoleSiteLeader')}</option>
+                  <option value="SHIFT_LEADER">{t('gpRoleShiftLeader')}</option>
+                  <option value="SUPERVISOR">{t('gpRoleSupervisor')}</option>
                 </select>
               </div>
             </div>
@@ -1041,9 +1084,7 @@ export default function SiteDetail() {
         <Modal open={addNoteOpen} onClose={() => setAddNoteOpen(false)} title="Add Site Note">
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-ink mb-1">Date</label>
-              <input type="date" value={noteDate} onChange={e => setNoteDate(e.target.value)}
-                className="v-input" />
+              <DateInput label="Date" value={noteDate} onChange={setNoteDate} />
             </div>
             <div>
               <label className="block text-sm font-medium text-ink mb-1">Note</label>

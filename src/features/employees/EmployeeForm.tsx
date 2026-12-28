@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import api from '../../lib/api';
+import { useCan } from '../../stores/authStore';
 import { ETHIOPIAN_BANKS } from '../../lib/ethiopianBanks';
 import { useT } from '../../i18n';
 import { ageFromDate, dobFromAge } from './age';
@@ -15,6 +16,7 @@ interface DocEntry {
 }
 
 export default function EmployeeForm() {
+  const may = useCan();
   const navigate = useNavigate();
   const t = useT();
   const { id } = useParams<{ id: string }>();
@@ -388,6 +390,7 @@ export default function EmployeeForm() {
                       ))}
                     </select>
                   </div>
+                  {may('contract.read') && <>
                   <div>
                     <label className={labelCls}>{t('bankName')}</label>
                     <select name="bankName" value={form.bankName} onChange={handleChange} className={inputCls}>
@@ -404,6 +407,7 @@ export default function EmployeeForm() {
                     <label className={labelCls}>{t('accountNumber')}</label>
                     <input type="text" name="accountNumber" value={form.accountNumber} onChange={handleChange} className={inputCls} />
                   </div>
+                  </>}
                 </div>
               </div>
             )}

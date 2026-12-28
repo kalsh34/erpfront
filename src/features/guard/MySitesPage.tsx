@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import api from '../../lib/api';
-import { Card, StatusBadge, LoadingSpinner } from '../../components/ui';
+import { Card, StatusBadge, LoadingSpinner, DateText } from '../../components/ui';
 import GuardLayout from './GuardLayout';
 import { useT } from '../../i18n';
 
 interface SiteAssignment {
   _id: string;
   siteId: { siteName: string; siteCode: string; location: string };
-  hourlyRate: number;
+  /** Hidden by the API unless the user may see payroll rates. */
+  hourlyRate?: number;
   standardMonthlyHours: number;
   isCurrent: boolean;
   effectiveFrom: string;
@@ -59,10 +60,12 @@ export default function MySitesPage() {
                   <StatusBadge status="ACTIVE" />
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                  <div>
-                    <p className="text-gray-500">Hourly Rate</p>
-                    <p className="font-medium">{s.hourlyRate.toFixed(2)} ETB</p>
-                  </div>
+                  {s.hourlyRate != null && (
+                    <div>
+                      <p className="text-gray-500">Hourly Rate</p>
+                      <p className="font-medium">{s.hourlyRate.toFixed(2)} ETB</p>
+                    </div>
+                  )}
                   <div>
                     <p className="text-gray-500">Monthly Hours</p>
                     <p className="font-medium">{s.standardMonthlyHours}h</p>
@@ -79,7 +82,7 @@ export default function MySitesPage() {
             {pastSites.map((s) => (
               <Card key={s._id} className="mb-2 opacity-60">
                 <p className="font-medium text-sm">{s.siteId?.siteName}</p>
-                <p className="text-xs text-gray-500">Until {new Date(s.effectiveTo || s.effectiveFrom).toLocaleDateString()}</p>
+                <p className="text-xs text-gray-500">Until <DateText value={s.effectiveTo || s.effectiveFrom} /></p>
               </Card>
             ))}
           </div>

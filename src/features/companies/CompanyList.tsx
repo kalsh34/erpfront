@@ -1,12 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../../lib/api';
 import { downloadCsv } from '../payroll-shared/export';
-import { Modal } from '../../components/ui';
-import { useT, useLang, formatDate } from '../../i18n';
+import { DateInput, Modal, calendarDateText } from '../../components/ui';
+import { useUIStore } from '../../stores/uiStore';
+import { useT, useLang } from '../../i18n';
 import type { DictKey } from '../../i18n';
-import { useAuthStore } from '../../stores/authStore';
-import { UserRole, PERMISSIONS, ROLE_PERMISSIONS } from '../../types';
-import type { Permission } from '../../types';
+import { useCan } from '../../stores/authStore';
 import {
   Search, RefreshCw, Download, Plus, SlidersHorizontal, MoreHorizontal,
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
@@ -83,20 +82,17 @@ const spinner = (
   <div className="w-8 h-8 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
 );
 
-function can(role: UserRole | undefined, perm: Permission): boolean {
-  if (!role) return false;
-  return (ROLE_PERMISSIONS[role] || []).includes(perm);
-}
-
 const toolbarBtn =
   'h-10 px-4 flex items-center gap-2 rounded-lg border border-line bg-surface text-sm font-medium text-ink hover:bg-subtle transition-colors';
 
 export default function CompanyList() {
   const t = useT();
   const lang = useLang();
-  const { user } = useAuthStore();
-  const canCreate = can(user?.role, PERMISSIONS.COMPANY_CREATE);
-  const canUpdate = can(user?.role, PERMISSIONS.COMPANY_UPDATE);
+  const calendar = useUIStore((s) => s.calendar);
+  const may = useCan();
+  const canCreate = may('company.create');
+  const canUpdate = may('company.update');
+  const canClose = may('company.delete');
 
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
@@ -322,9 +318,9 @@ export default function CompanyList() {
       case 'defaultOtPrice':
         return <span className="text-ink">{Number(c.defaultOtPrice ?? 0).toLocaleString()}</span>;
       case 'agreementStart':
-        return <span className="text-muted">{formatDate(lang, c.agreementStartDate || undefined)}</span>;
+        return <span className="text-muted">{calendarDateText(c.agreementStartDate || undefined, calendar, lang)}</span>;
       case 'agreementEnd':
-        return <span className="text-muted">{formatDate(lang, c.agreementEndDate || undefined)}</span>;
+        return <span className="text-muted">{calendarDateText(c.agreementEndDate || undefined, calendar, lang)}</span>;
       default: {
         const v = (c as any)[key];
         return v
@@ -544,7 +540,7 @@ export default function CompanyList() {
                                 {t('edit')}
                               </button>
                             )}
-                            {canUpdate && c.status === 'ACTIVE' && (
+                            {canClose && c.status === 'ACTIVE' && (
                               <button
                                 onClick={() => { setMenuFor(null); setConfirmTarget(c); }}
                                 className="w-full px-3 py-2 text-sm text-danger-text hover:bg-danger-subtle transition-colors"
@@ -552,7 +548,7 @@ export default function CompanyList() {
                                 {t('deactivate')}
                               </button>
                             )}
-                            {canUpdate && c.status !== 'ACTIVE' && (
+                            {canClose && canUpdate && c.status !== 'ACTIVE' && (
                               <button
                                 onClick={() => { setMenuFor(null); handleReactivate(c); }}
                                 disabled={actionBusy}
@@ -679,20 +675,16 @@ export default function CompanyList() {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="v-label">{t('agreementStart')}</label>
-              <input
-                type="date"
-                value={form.agreementStartDate}
-                onChange={(e) => update('agreementStartDate', e.target.value)}
-                className="v-input"
+              <DateInput
+                value={form.agreementStartDate || ''}
+                onChange={(v) => update('agreementStartDate', v)}
               />
             </div>
             <div>
               <label className="v-label">{t('agreementEnd')}</label>
-              <input
-                type="date"
-                value={form.agreementEndDate}
-                onChange={(e) => update('agreementEndDate', e.target.value)}
-                className="v-input"
+              <DateInput
+                value={form.agreementEndDate || ''}
+                onChange={(v) => update('agreementEndDate', v)}
               />
             </div>
           </div>
@@ -778,11 +770,11 @@ export default function CompanyList() {
               </div>
               <div>
                 <p className="v-label mb-1">{t('agreementStart')}</p>
-                <p className="text-ink">{formatDate(lang, detail.company.agreementStartDate || undefined)}</p>
+                <p className="text-ink">{calendarDateText(detail.company.agreementStartDate || undefined, calendar, lang)}</p>
               </div>
               <div>
                 <p className="v-label mb-1">{t('agreementEnd')}</p>
-                <p className="text-ink">{formatDate(lang, detail.company.agreementEndDate || undefined)}</p>
+                <p className="text-ink">{calendarDateText(detail.company.agreementEndDate || undefined, calendar, lang)}</p>
               </div>
             </div>
 

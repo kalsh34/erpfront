@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, XCircle } from 'lucide-react';
 import api from '../../lib/api';
-import { Badge, Button, Card, FormField, LoadingSpinner, Select } from '../../components/ui';
+import { Badge, Button, Card, DateInput, FormField, LoadingSpinner, PeriodRangeHint, Select } from '../../components/ui';
 import { useT } from '../../i18n';
 import { fullName } from '../../lib/personName';
+import { useCan } from '../../stores/authStore';
 
 interface EmployeeOption { _id: string; employeeCode: string; firstName: string; lastName: string }
 
@@ -31,6 +32,7 @@ const empName = (d: DeductionRow) => {
 /** Shared loan/advance/penalty deduction infrastructure (staff view, all employees). */
 export function DeductionsTab() {
   const t = useT();
+  const canEdit = useCan()('payroll.deduction');
   const [rows, setRows] = useState<DeductionRow[]>([]);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -106,7 +108,7 @@ export function DeductionsTab() {
     <div className="space-y-5">
       {error && <div className="p-3 rounded-lg bg-danger-subtle border border-danger-line text-danger-text text-sm">{error}</div>}
 
-      <Card>
+      {canEdit && <Card>
         <div className="px-5 py-4 border-b border-line">
           <h3 className="text-base font-semibold text-ink">{t('spAddDeduction')}</h3>
           <p className="text-xs text-muted mt-0.5">{t('spDeductionHint')}</p>
@@ -134,12 +136,15 @@ export function DeductionsTab() {
                 <input className="v-input" type="number" min="0" step="0.01" value={installment} onChange={(e) => setInstallment(e.target.value)} placeholder={t('spFullAmount')} />
               </FormField>
               <FormField label={t('spStartDate')}>
-                <input className="v-input" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+                <DateInput value={startDate} onChange={setStartDate} />
               </FormField>
             </>
           ) : (
             <FormField label={t('spApplyMonth')}>
               <input className="v-input" type="month" value={periodKey} onChange={(e) => setPeriodKey(e.target.value)} />
+              {/^(\d{4})-(\d{2})$/.test(periodKey) && (
+                <PeriodRangeHint year={Number(periodKey.slice(0, 4))} month={Number(periodKey.slice(5, 7))} />
+              )}
             </FormField>
           )}
           <div className="flex items-end justify-end">
@@ -148,7 +153,7 @@ export function DeductionsTab() {
             </Button>
           </div>
         </div>
-      </Card>
+      </Card>}
 
       <Card padding={false}>
         <div className="px-5 py-3 border-b border-line flex items-center justify-between">
@@ -185,7 +190,7 @@ export function DeductionsTab() {
                     <Badge variant={d.status === 'ACTIVE' ? 'success' : 'default'}>{d.status}</Badge>
                   </td>
                   <td className="px-4 py-2.5 text-right">
-                    {d.status === 'ACTIVE' && (
+                    {canEdit && d.status === 'ACTIVE' && (
                       <button onClick={() => cancel(d._id)} className="text-danger-text hover:underline inline-flex items-center gap-1 text-xs">
                         <XCircle size={12} />{t('cancel')}
                       </button>

@@ -7,6 +7,7 @@ import { FormField } from '../../components/ui/FormField';
 import { Select } from '../../components/ui/Select';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { marketing, apiError } from './api';
+import { useCan } from '../../stores/authStore';
 import { printProforma } from './proformaDocument';
 import {
   GENDER_LABELS,
@@ -38,6 +39,7 @@ const describe = (pattern: string) =>
 
 export default function ProformaWizardPage() {
   const navigate = useNavigate();
+  const mayIssue = useCan()('proforma.issue');
 
   const [step, setStep] = useState(1);
   const [companies, setCompanies] = useState<ProformaCompany[]>([]);
@@ -549,13 +551,13 @@ export default function ProformaWizardPage() {
             <Button variant="outline" onClick={() => void save(false)} disabled={!!busy}>
               <Save className="w-4 h-4" /> {busy === 'draft' ? 'Saving…' : 'Save as Draft'}
             </Button>
-            <Button
+            {mayIssue && <Button
               className="!bg-[#C9A227] hover:!bg-[#b08f1f] !text-[#0A2540]"
               onClick={() => void save(true)}
               disabled={!!busy}
             >
               <Send className="w-4 h-4" /> {busy === 'issue' ? 'Issuing…' : 'Issue Proforma'}
-            </Button>
+            </Button>}
           </div>
         )}
       </div>
