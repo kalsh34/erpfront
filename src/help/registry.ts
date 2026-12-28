@@ -14,6 +14,7 @@ const ROUTE_PATTERNS: { pattern: RegExp; guideId: string }[] = [
   { pattern: /^\/sites\/qr-codes$/, guideId: 'site-qr-codes' },
   { pattern: /^\/sites\/[^/]+$/, guideId: 'site-detail' },
   { pattern: /^\/sites$/, guideId: 'sites' },
+  { pattern: /^\/guards\/bank-accounts$/, guideId: 'guard-bank-accounts' },
   { pattern: /^\/guards$/, guideId: 'guards' },
   { pattern: /^\/rotations\/new$/, guideId: 'rotation-wizard' },
   { pattern: /^\/rotations\/[^/]+$/, guideId: 'rotation-detail' },
@@ -450,6 +451,36 @@ const GUIDES: PageGuide[] = [
       { label: 'Guard Payroll', route: '/guard-payroll', note: 'Pay once hours and compensation are ready.' },
     ],
     roles: OPS_ROLES,
+  },
+  {
+    id: 'guard-bank-accounts',
+    module: 'Operations',
+    title: 'Guard bank accounts',
+    purpose: 'Add or replace the bank accounts of many guards at once from a spreadsheet. Nothing is saved until you confirm.',
+    prerequisites: [
+      'Your account may edit staff details and view contracts and salaries.',
+      'A sheet with the headings Guard code, Bank and Account number. “Download the guards without an account” gives you one ready to fill in.',
+    ],
+    steps: [{ title: 'Uploading accounts', items: [
+      { text: 'Keep the account column as Text in Excel, so the zeros in front are not lost.' },
+      { text: 'Choose the file. If the rows do not name a bank, choose the bank they all belong to.' },
+      { text: 'Check the list: every row shows the guard, the account and what it would do. New accounts are ticked for you.' },
+      { text: 'Rows marked “Please check” and “Replaces an account” are not ticked. Confirm them with the guard or the bank first, then tick them.' },
+      { text: 'Save, read the summary and confirm.' },
+    ]}],
+    problems: { title: 'Common mistakes', items: [
+      { text: 'A length that differs from the other accounts of the same bank usually means a missing or extra digit.' },
+      { text: 'The same account for two guards, or an account that already belongs to someone else, cannot be saved.' },
+      { text: 'A payroll keeps the account it was calculated with. Only guards who had none get the new account in the bank file.' },
+    ]},
+    actions: [
+      { label: 'Check the list', does: 'Reads the file and shows the result. Saves nothing.' },
+      { label: 'Save accounts', does: 'Stores the ticked accounts. The history records who did it, with the last four digits only.', impact: 'statutory' },
+    ],
+    next: [
+      { label: 'Guard Payroll', route: '/guard-payroll', note: 'Download the bank file of an approved payroll.' },
+    ],
+    roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN],
   },
   {
     id: 'rotations',

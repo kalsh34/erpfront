@@ -21,6 +21,7 @@ import GuardAttendancePage from './features/attendance/GuardAttendancePage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import OrganizationStructurePage from './features/organization/OrganizationStructurePage';
 import GuardsPage from './features/guards/GuardsPage';
+import GuardBankAccountsPage from './features/guards/GuardBankAccountsPage';
 // SOS is commented out for now.
 // import SosAlertsPage from './features/sos/SosAlertsPage';
 // Guard Patrols page is not ready yet — kept in the repo but not routed/shown.
@@ -109,6 +110,7 @@ function AppLayout() {
           <Route path="/sites/:id" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.FINANCE_OFFICER, UserRole.OPERATIONS, UserRole.CEO]}><SiteDetail /></ProtectedRoute>} />
 
           <Route path="/guards" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.OPERATIONS, UserRole.CEO]}><GuardsPage /></ProtectedRoute>} />
+          <Route path="/guards/bank-accounts" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN]} permission="employee.update"><GuardBankAccountsPage /></ProtectedRoute>} />
           {/* SOS is commented out for now. */}
           {/* <Route path="/sos" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.OPERATIONS, UserRole.HEAD, UserRole.CEO]}><SosAlertsPage /></ProtectedRoute>} /> */}
           {/* Guard Patrols: page is not ready yet — route commented out on purpose.

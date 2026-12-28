@@ -27,6 +27,7 @@ export const SCREEN_LABELS: Record<string, string> = {
   'site-detail': 'Company → Sites → Site detail',
   'site-qr-codes': 'Company → Sites → QR Codes',
   guards: 'Operations → Guards',
+  'guard-bank-accounts': 'Operations → Guards → Bank accounts',
   rotations: 'Operations → Rotations',
   'rotation-wizard': 'Operations → Rotations → New rotation',
   'rotation-detail': 'Operations → Rotations → Rotation detail',
@@ -370,7 +371,7 @@ export const SOP_DOCS: SopDoc[] = [
       { term: 'Structural reserve', meaning: 'The fixed 32 Sunday hours built into the primary-site compensation. It is never entered as hours and never paid twice.' },
       { term: 'Additional site', meaning: 'Any site other than the primary. All hours worked there pay at that site\u2019s OT rate — no basic, no transport.' },
     ],
-    guideIds: ['guard-payroll'],
+    guideIds: ['guard-payroll', 'guard-bank-accounts'],
     escalation: STANDARD_ESCALATION,
     revisions: [
       { version: '1.0', date: ISSUE_DATE, note: 'Initial issue — generated from the Guard Payroll page guide, aligned with the normal / Sunday / OT hour policy.' },

@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import api from '../../lib/api';
-import { useCan } from '../../stores/authStore';
+import { useAuthStore, useCan } from '../../stores/authStore';
 import { Button, DateInput, LoadingSpinner, Modal, InfoTooltip, calendarDateText } from '../../components/ui';
 import { useLang, useT, type DictKey, type TParams } from '../../i18n';
 import { useUIStore } from '../../stores/uiStore';
 import GuardImportModal from './GuardImportModal';
 import { ChangePostModal } from './ChangePostModal';
 import { fullName } from '../../lib/personName';
-import { FileSpreadsheet } from 'lucide-react';
+import { FileSpreadsheet, Landmark } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { mayOpen } from '../../config/access';
 
 type T = (key: DictKey, params?: TParams) => string;
 
@@ -92,6 +94,7 @@ function statusLabel(status: string, t: T): string {
 export default function GuardsPage() {
   const t = useT();
   const may = useCan();
+  const user = useAuthStore((s) => s.user);
   const canAssign = may('guard.assign-site');
   const lang = useLang();
   const calendar = useUIStore((s) => s.calendar);
@@ -259,6 +262,13 @@ export default function GuardsPage() {
                 <span>Import</span>
               </button>}
             </div>
+            {may('employee.update') && mayOpen(user, '/guards/bank-accounts', ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'HR_ADMIN']) && <Link
+              to="/guards/bank-accounts"
+              className="mt-3 w-full px-3 py-1.5 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
+            >
+              <Landmark className="w-3.5 h-3.5" />
+              <span>{lang === 'am' ? 'የባንክ ሂሳቦች' : 'Bank accounts'}</span>
+            </Link>}
           </div>
           <div className="relative">
             <svg className="absolute left-3 top-2.5 w-4 h-4 text-subtext" fill="none" stroke="currentColor" viewBox="0 0 24 24">

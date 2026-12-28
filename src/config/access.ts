@@ -24,6 +24,8 @@ const PAGES: { at: RegExp; needs: string[]; module: string }[] = [
   { at: /^\/departments/, needs: ['organization.read'], module: 'hr' },
   { at: /^\/companies/, needs: ['company.read'], module: 'company' },
   { at: /^\/sites/, needs: ['site.read'], module: 'company' },
+  // Also needs employee.update, asked for by the route itself.
+  { at: /^\/guards\/bank-accounts/, needs: ['contract.read'], module: 'hr' },
   { at: /^\/guards/, needs: ['guard.read'], module: 'operations' },
   { at: /^\/attendance/, needs: ['guard-attendance.read'], module: 'operations' },
   { at: /^\/rotations\/new/, needs: ['rotation.manage'], module: 'operations' },
