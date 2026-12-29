@@ -39,6 +39,11 @@ const PAGES: { at: RegExp; needs: string[]; module: string }[] = [
   { at: /^\/marketing\/proformas\/new/, needs: ['proforma.write'], module: 'marketing' },
   { at: /^\/marketing/, needs: ['service.read'], module: 'marketing' },
   { at: /^\/crm\/settings/, needs: ['crm.settings'], module: 'crm' },
+  // Operations opens this one without any other CRM right.
+  { at: /^\/crm\/handovers/, needs: ['crm.handover'], module: 'operations' },
+  { at: /^\/crm\/contracts/, needs: ['crm.contract.read', 'crm.contract', 'crm.contract.approve'], module: 'crm' },
+  { at: /^\/crm\/email/, needs: ['crm.email', 'crm.campaign', 'crm.campaign.approve'], module: 'crm' },
+  { at: /^\/crm\/(reports|insights)/, needs: ['crm.report'], module: 'crm' },
   { at: /^\/crm/, needs: ['crm.read'], module: 'crm' },
   { at: /^\/reports/, needs: ['report.read'], module: 'reports' },
   { at: /^\/assistant/, needs: ['assistant.use'], module: 'assistant' },

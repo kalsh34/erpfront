@@ -522,8 +522,8 @@ export const SOP_DOCS: SopDoc[] = [
     code: 'SOP-PRF-001',
     title: 'Proforma Quotations for Prospective Clients',
     moduleId: 'marketing',
-    version: '1.0',
-    effectiveDate: ISSUE_DATE,
+    version: '2.0',
+    effectiveDate: '2026-12-29',
     reviewDate: NEXT_REVIEW,
     ownerRole: 'CEO',
     roles: [UserRole.SUPER_ADMIN, UserRole.CEO],
@@ -540,7 +540,7 @@ export const SOP_DOCS: SopDoc[] = [
       { term: 'Proforma', meaning: 'A numbered quotation for one company site. It is a priced offer, not a contract.' },
       { term: 'Registration', meaning: 'A company must be registered before any proforma can be issued to it.' },
     ],
-    guideIds: [],
+    guideIds: ['proformas'],
     procedure: [
       {
         title: 'Register the prospect',
@@ -561,6 +561,8 @@ export const SOP_DOCS: SopDoc[] = [
         items: [
           { text: 'Proforma → Proformas → Issue New Proforma: choose the company and site.' },
           { text: 'Add one line per role with headcount and shift pattern; check the computed totals, validity period and payment terms before issuing.' },
+          { text: 'A discount or a special price may need approval first (CRM settings decide when). Send it for approval; the person who approves cannot be skipped.' },
+          { text: 'To change an issued proforma, make a new version. The old one stays readable and is replaced when the new one is issued.' },
           { text: 'Issuing allocates the proforma number. The document is then openable from the list.', example: 'Numbers are sequential and are never reused after cancellation.' },
         ],
       },
@@ -568,7 +570,7 @@ export const SOP_DOCS: SopDoc[] = [
         title: 'Send and follow up',
         items: [
           { text: 'Open the proforma and use Print / save as PDF; send the PDF to the client through the normal commercial channel.' },
-          { text: 'Track the follow-up in the list until the client accepts or declines; record the outcome so the pipeline is accurate.' },
+          { text: 'Track the follow-up in the list until the client accepts or declines; record the outcome so the pipeline is accurate. The deal in the CRM follows by itself.' },
           { text: 'An accepted proforma is still not a contract: create or confirm the live site and guard assignments in the Company and Operations modules.' },
         ],
       },
@@ -577,6 +579,7 @@ export const SOP_DOCS: SopDoc[] = [
       { label: 'Register company', does: 'Creates the prospect company record required before quoting.', requiresPermission: 'marketing.company.manage' },
       { label: 'Manage sites', does: 'Adds the guarded locations a proforma can be addressed to.' },
       { label: 'Add role line', does: 'Prices one catalog role with headcount and shift pattern.' },
+      { label: 'Approve', does: 'Confirms a discount or special price so the proforma can be issued.', requiresPermission: 'proforma.discount' },
       { label: 'Issue proforma', does: 'Allocates the proforma number and fixes the document; it can no longer be edited as a draft.', impact: 'statutory' },
       { label: 'Print / save as PDF', does: 'Produces the client-facing quotation document.' },
     ],
@@ -591,6 +594,7 @@ export const SOP_DOCS: SopDoc[] = [
     escalation: STANDARD_ESCALATION,
     revisions: [
       { version: '1.0', date: ISSUE_DATE, note: 'Initial issue — authored from the Proforma module screens (no page guide yet).' },
+      { version: '2.0', date: '2026-12-29', note: 'Approval of discounts, versions, one-time prices, delivery and the link to the CRM deal were added.' },
     ],
   },
 
@@ -630,28 +634,30 @@ export const SOP_DOCS: SopDoc[] = [
   {
     id: 'crm',
     code: 'SOP-CRM-001',
-    title: 'Sales & CRM: From First Contact to a Staffed Site',
+    title: 'Sales & CRM: From First Contact to Renewal',
     moduleId: 'crm',
-    version: '1.0',
-    effectiveDate: ISSUE_DATE,
+    version: '2.0',
+    effectiveDate: '2026-12-29',
     reviewDate: NEXT_REVIEW,
     ownerRole: 'CEO',
     roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HEAD, UserRole.OPERATIONS, UserRole.CEO],
     purpose:
-      'Keeps every sales contact, deal and follow-up in one place, turns a deal into a proforma without retyping, and hands a won deal to Operations as a company and site.',
+      'Keeps every client, contact, deal, survey, proforma, tender and agreement in one place, hands won work to Operations without losing anything, and renews it in time.',
     scope: [
       'Clients, contacts, deals and the sales history.',
       'Agent suggestions, their approval and their limits.',
-      'Renewals of existing agreements.',
-      'Not covered: issuing the proforma itself (SOP-PRF-001) and assigning guards to the site (SOP-OPS-001).',
+      'Site surveys, tenders, email to clients, agreements and renewals.',
+      'The handover from Sales to Operations.',
+      'Not covered: the proforma itself (SOP-PRF-001), assigning guards to the site (SOP-OPS-001) and invoices or payments, which this system does not keep.',
     ],
     definitions: [
       { term: 'Deal', meaning: 'One possible contract with one client: the posts, the price, the stage and the next step.' },
       { term: 'Win chance', meaning: 'A percentage calculated from the stage, recent contact, the people known and past results. The reasons are listed on the deal.' },
       { term: 'Agent', meaning: 'A part of the system that looks for work to do and suggests it. It never sends a message to a client.' },
-      { term: 'Hand over', meaning: 'Creating the company and site in the ERP from a won deal.' },
+      { term: 'Handover', meaning: 'The package with places, posts and dates that Sales sends after a deal is won. Operations accepts it and connects or creates the sites.' },
+      { term: 'Estimate / signed', meaning: 'An open deal is an estimate. Only a signed agreement counts as signed value. The two are never added together.' },
     ],
-    guideIds: [],
+    guideIds: ['crm-dashboard', 'crm-clients', 'crm-pipeline', 'crm-deal', 'crm-follow-ups', 'crm-history', 'crm-surveys', 'crm-tenders', 'crm-agreements', 'crm-email', 'crm-handovers', 'crm-reports', 'crm-settings'],
     procedure: [
       {
         title: 'Record the contact on the same day',
@@ -672,30 +678,49 @@ export const SOP_DOCS: SopDoc[] = [
       {
         title: 'Decide on agent suggestions every day',
         items: [
-          { text: 'CRM → Today: read the reason, then approve or choose Not now. Both are recorded with your name.' },
+          { text: 'CRM → Dashboard: read the reason, then approve or choose Not now. Both are recorded with your name.' },
           { text: 'Read and correct every draft before you send it from your own email or phone, then press "I sent it".' },
         ],
       },
       {
-        title: 'Quote, close and hand over',
+        title: 'Survey, quote and bid',
         items: [
-          { text: 'Make the proforma from the deal, then check and issue it in Proforma. The deal moves by itself when it is issued.' },
-          { text: 'Mark the deal Won only after the client has agreed. For a lost deal, choose the true reason.' },
-          { text: 'Hand over to Operations: confirm the site name, code, location and start date. The system creates the company and site and notifies Operations.' },
+          { text: 'CRM → Site surveys: plan the visit, write the report and use its posts in the deal after approval.' },
+          { text: 'Make the proforma from the deal, then check and issue it (SOP-PRF-001). The deal takes the price that was issued.' },
+          { text: 'CRM → Tenders: enter the exact deadline, collect every document and get the bid approved before it is sent.', example: 'The system never sends a bid. A person does, and then records it.' },
         ],
       },
       {
-        title: 'Renew before the agreement ends',
+        title: 'Close the deal',
         items: [
-          { text: 'CRM → Today → Agreements ending: start the renewal while there is still time to fix missing guards first.' },
+          { text: 'Mark the deal Won only after the client has accepted the proforma or the tender was won. An exception needs a manager and a written reason.' },
+          { text: 'For a lost deal, choose the true reason.' },
+          { text: 'CRM → Agreements: prepare the agreement from the deal, get it approved, then record the signature with its date and file.' },
+        ],
+      },
+      {
+        title: 'Hand over to Operations',
+        items: [
+          { text: 'Sales: check the places, posts, start date and promises, then send the handover.' },
+          { text: 'Operations → From Sales: connect each place to an existing site or create a new one, then accept. Send it back when something is missing.', example: 'No guard is assigned and no payroll is changed by a handover.' },
+          { text: 'Operations finishes the handover when the site is running.' },
+        ],
+      },
+      {
+        title: 'Look after the client and renew in time',
+        items: [
+          { text: 'Record every complaint with the person who solves it and a date.' },
+          { text: 'CRM → Agreements → Ending soon: start the renewal while there is still time to solve problems first. A renewal keeps the same sites.' },
         ],
       },
     ],
     actions: [
       { label: 'Approve / Not now', does: 'Runs or declines one agent suggestion and records who decided.', requiresPermission: 'crm.write' },
-      { label: 'Merge', does: 'Moves people, deals and history into one client and archives the duplicate.', impact: 'locking', requiresPermission: 'crm.manage' },
-      { label: 'Hand over to Operations', does: 'Creates the company and site. The deal can no longer be reopened.', impact: 'locking', requiresPermission: 'crm.write' },
-      { label: 'Automatic (agent setting)', does: 'Lets an agent do small, low-risk work alone. Merging and proformas always need a person.', requiresPermission: 'crm.manage' },
+      { label: 'Merge', does: 'Moves people, deals and history into one client and archives the duplicate.', impact: 'locking', requiresPermission: 'crm.archive' },
+      { label: 'Hand over to Operations', does: 'Sends the package to Operations, who accept it or send it back.', impact: 'locking', requiresPermission: 'crm.handoff' },
+      { label: 'Accept (Operations)', does: 'Connects or creates the sites. After this the deal cannot be reopened.', impact: 'locking', requiresPermission: 'crm.handover' },
+      { label: 'Approve and send (campaign)', does: 'Sends an email to every person in the group. It can be paused, but what was sent cannot be taken back.', impact: 'irreversible', requiresPermission: 'crm.campaign.approve' },
+      { label: 'Automatic (agent setting)', does: 'Lets an agent do small, low-risk work alone. Merging and proformas always need a person.', requiresPermission: 'crm.settings' },
     ],
     problems: {
       title: 'Common mistakes',
@@ -708,6 +733,7 @@ export const SOP_DOCS: SopDoc[] = [
     escalation: STANDARD_ESCALATION,
     revisions: [
       { version: '1.0', date: ISSUE_DATE, note: 'Initial issue, authored from the Sales & CRM screens.' },
+      { version: '2.0', date: '2026-12-29', note: 'Site surveys, tenders, email, agreements, renewals and the two-step handover were added.' },
     ],
   },
 

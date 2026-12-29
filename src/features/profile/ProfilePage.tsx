@@ -5,6 +5,7 @@ import { useAuthStore } from '../../stores/authStore';
 import api from '../../lib/api';
 import { useT } from '../../i18n';
 import { ThemeToggle, LanguageToggle } from '../../components/ThemeToggle';
+import { CalendarToggle } from '../../components/ui/CalendarDate';
 
 type Feedback = { kind: 'success' | 'error'; text: string } | null;
 
@@ -125,7 +126,7 @@ export default function ProfilePage() {
               <ArrowLeft className="w-4 h-4" />
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="hidden md:flex items-center gap-2">
             <span className="text-base font-bold text-ink tracking-tight group-hover:text-primary-600 transition-colors">
               Vital Security
             </span>
@@ -136,7 +137,8 @@ export default function ProfilePage() {
           </div>
         </button>
 
-        <div className="flex items-center gap-3 sm:gap-4">
+        <div className="flex items-center gap-1 sm:gap-4">
+          <CalendarToggle />
           <LanguageToggle />
           <ThemeToggle />
           <button

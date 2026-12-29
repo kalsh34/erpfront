@@ -29,6 +29,7 @@ export default function ModuleNavbar({ moduleGroup }: Props) {
           onClick={() => navigate('/')}
           className="group flex items-center gap-3 cursor-pointer text-left focus:outline-none"
           title="Back to Dashboard"
+          aria-label="Back to Dashboard"
         >
           {/* Logo with smooth back-arrow hover transition */}
           <div className="relative w-9 h-9 flex items-center justify-center shrink-0">
@@ -42,7 +43,8 @@ export default function ModuleNavbar({ moduleGroup }: Props) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          {/* Phones keep the logo only, so the bell and the sign-out button stay on the screen */}
+          <div className="hidden md:flex items-center gap-2">
             <span className="text-base font-bold text-ink tracking-tight group-hover:text-primary-600 transition-colors">
               Vital Security
             </span>
@@ -53,8 +55,8 @@ export default function ModuleNavbar({ moduleGroup }: Props) {
           </div>
         </button>
 
-        <div className="flex items-center gap-3 sm:gap-4">
-          <CalendarToggle />
+        <div className="flex items-center gap-2 sm:gap-4">
+          <CalendarToggle className="hidden sm:inline-flex" />
           <LanguageToggle />
           <ThemeToggle />
           <NotificationBell />

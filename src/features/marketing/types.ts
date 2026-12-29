@@ -80,6 +80,10 @@ export interface ProformaItem {
 
 export type ProformaStatusValue =
   | 'DRAFT'
+  | 'REVIEW'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'WITHDRAWN'
   | 'ISSUED'
   | 'ACCEPTED'
   | 'EXPIRED'
@@ -106,7 +110,43 @@ export interface Proforma {
   deliveryHardCopy: boolean;
   issuedAt?: string | null;
   createdAt?: string;
+  revision?: number;
+  previousId?: string | null;
+  supersededBy?: string | null;
+  currency?: string;
+  exchangeRate?: number;
+  billing?: string;
+  oneTimeCharges?: OneTimeCharge[];
+  oneTimeSubtotal?: number;
+  oneTimeVat?: number;
+  oneTimeTotal?: number;
+  discount?: { type: 'NONE' | 'PERCENT' | 'AMOUNT'; value: number; reason: string };
+  discountAmount?: number;
+  paymentTerms?: string;
+  terms?: string;
+  contractMonths?: number | null;
+  startDate?: string | null;
+  submittedBy?: PersonRef;
+  submittedAt?: string | null;
+  approvedBy?: PersonRef;
+  approvedAt?: string | null;
+  createdBy?: PersonRef;
+  issuedBy?: PersonRef;
+  reviewNote?: string;
+  respondedAt?: string | null;
+  responseNote?: string;
+  deliveries?: { at: string; by?: PersonRef; method: string; to: string; note: string; emailId?: string | null }[];
+  followUpAt?: string | null;
+  /** Only when one document is opened. */
+  deal?: { _id: string; code: string; title: string; accountId: string; contactId?: string | null; status: string } | null;
+  approvalNeeded?: boolean;
+  pastValidity?: boolean;
+  versions?: { _id: string; number: string; status: string; revision: number; grandTotal: number; currency?: string }[];
 }
+export interface OneTimeCharge { name: string; amount: number; vatApplicable: boolean }
+type PersonRef = { firstName: string; lastName: string } | string | null;
+export const personName = (p: PersonRef | undefined): string => (p && typeof p === 'object' ? `${p.firstName} ${p.lastName}`.trim() : '');
+export const BILLING_LABELS: Record<string, string> = { MONTHLY: 'Monthly', QUARTERLY: 'Every 3 months', HALF_YEARLY: 'Every 6 months', YEARLY: 'Yearly' };
 
 export const COMPANY_TYPES = [
   { value: 'PRIVATE_LIMITED', label: 'Private Limited Company' },
@@ -145,10 +185,14 @@ export const SHIFT_PATTERNS = [
 
 export const PROFORMA_STATUSES: ProformaStatusValue[] = [
   'DRAFT',
+  'REVIEW',
+  'APPROVED',
   'ISSUED',
   'ACCEPTED',
+  'REJECTED',
   'EXPIRED',
   'CONVERTED',
+  'WITHDRAWN',
   'CANCELLED',
 ];
 
@@ -194,10 +238,10 @@ export const CATEGORY_LABELS: Record<string, string> = {
   OTHER: 'Other',
 };
 
-export const fmtMoney = (n: number | null | undefined): string =>
+export const fmtMoney = (n: number | null | undefined, currency = 'ETB'): string =>
   n == null || Number.isNaN(Number(n))
     ? '—'
-    : `ETB ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    : `${currency} ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export const fmtDate = (value: string | undefined | null): string => {
   if (!value) return '—';

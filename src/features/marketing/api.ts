@@ -52,7 +52,10 @@ export const marketing = {
       (await api.put(`/marketing/proformas/${id}`, body)).data.data,
     issue: async (id: string): Promise<Proforma> =>
       (await api.post(`/marketing/proformas/${id}/issue`)).data.data,
-    setStatus: async (id: string, status: string): Promise<Proforma> =>
-      (await api.post(`/marketing/proformas/${id}/status`, { status })).data.data,
+    setStatus: async (id: string, status: string, note?: string): Promise<Proforma> =>
+      (await api.post(`/marketing/proformas/${id}/status`, { status, note })).data.data,
+    /** submit, approve, return, revise or delivery */
+    step: async (id: string, step: string, body: unknown = {}): Promise<Proforma> =>
+      (await api.post(`/marketing/proformas/${id}/${step}`, body)).data.data,
   },
 };

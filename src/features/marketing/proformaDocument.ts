@@ -2,6 +2,7 @@ import {
   asCompany,
   asSite,
   fmtDate,
+  BILLING_LABELS,
   CATEGORY_LABELS,
   GENDER_LABELS,
   SHIFT_LABELS,
@@ -78,6 +79,9 @@ export function buildProformaDocumentHtml(proforma: Proforma): string {
   const manpower = items.filter(isManpower);
   const technology = items.filter((item) => !isManpower(item));
 
+  const cur = esc(proforma.currency || 'ETB');
+  const discount = proforma.discountAmount || 0;
+  const charges = proforma.oneTimeCharges ?? [];
   const manpowerHeadcount = manpower.reduce((sum, item) => sum + (item.totalHeadcount || 0), 0);
   const technologyUnits = technology.reduce((sum, item) => sum + (item.totalHeadcount || 0), 0);
   const totalPosts = manpower.reduce((sum, item) => sum + (item.postsPerDay || 0), 0);
@@ -103,7 +107,7 @@ export function buildProformaDocumentHtml(proforma: Proforma): string {
               <th>Posts / day</th>
               <th>Headcount</th>
               <th>Monthly rate</th>
-              <th>Amount (ETB)</th>
+              <th>Amount (${cur})</th>
             </tr>
           </thead>
           <tbody>
@@ -147,7 +151,7 @@ export function buildProformaDocumentHtml(proforma: Proforma): string {
               <th class="left">Category</th>
               <th>Units</th>
               <th>Unit rate</th>
-              <th>Amount (ETB)</th>
+              <th>Amount (${cur})</th>
             </tr>
           </thead>
           <tbody>
@@ -203,7 +207,11 @@ export function buildProformaDocumentHtml(proforma: Proforma): string {
     proforma.validityDate
       ? `This quotation is valid until <strong>${fmtDate(proforma.validityDate)}</strong> (${proforma.validityDays} days from the issue date).`
       : '',
-    'All prices are quoted in Ethiopian Birr (ETB). VAT is charged at 15% on VAT-applicable services only; exempt lines are marked on this document.',
+    `All prices are quoted in ${cur === 'ETB' ? 'Ethiopian Birr (ETB)' : cur === 'USD' ? 'US Dollars (USD)' : 'Euros (EUR)'}${cur === 'ETB' ? '' : ` at 1 ${cur} = ${money(proforma.exchangeRate ?? 1)} ETB`}. VAT is charged at 15% on VAT-applicable services only; exempt lines are marked on this document.`,
+    proforma.contractMonths ? `Agreement period: ${proforma.contractMonths} months${proforma.startDate ? `, from ${fmtDate(proforma.startDate)}` : ''}.` : proforma.startDate ? `Planned start: ${fmtDate(proforma.startDate)}.` : '',
+    proforma.billing && proforma.billing !== 'MONTHLY' ? `Billing: ${esc((BILLING_LABELS[proforma.billing] ?? proforma.billing).toLowerCase())}. The prices shown are per month.` : '',
+    proforma.paymentTerms ? `Payment: ${esc(proforma.paymentTerms)}` : '',
+    ...(proforma.terms ?? '').split(/\r?\n/).map((line) => esc(line.trim())),
     delivery ? `Delivery: ${esc(delivery)}.` : '',
     'Quotation only — not a tax invoice. Deployment follows a signed service agreement.',
   ]
@@ -429,7 +437,7 @@ export function buildProformaDocumentHtml(proforma: Proforma): string {
           </div>
         </div>
         <div class="doc">
-          <div class="kicker">Quotation</div>
+          <div class="kicker">${["DRAFT", "REVIEW", "APPROVED"].includes(proforma.status) ? "Draft, not issued" : ["CANCELLED", "WITHDRAWN"].includes(proforma.status) ? "No longer valid" : "Quotation"}</div>
           <h2 class="doc-title">Proforma Invoice</h2>
           <div class="doc-rule"></div>
           <div class="doc-number">${esc(proforma.number)}</div>
@@ -487,13 +495,29 @@ export function buildProformaDocumentHtml(proforma: Proforma): string {
             <tbody>${breakdownRows}</tbody>
           </table>
           <div class="totals">
-            <div class="row"><span>Subtotal (excl. VAT)</span><b>ETB ${money(proforma.subtotal)}</b></div>
-            <div class="row"><span>VAT 15%</span><b>ETB ${money(proforma.vatAmount)}</b></div>
-            ${exemptTotal > 0 ? `<div class="row muted"><span>VAT base / exempt</span><b class="nowrap">${money(vatBase)} / ${money(exemptTotal)}</b></div>` : ''}
-            <div class="grand"><span>Grand total</span><b>ETB ${money(proforma.grandTotal)}</b></div>
+            <div class="row"><span>${discount || charges.length ? 'Monthly subtotal' : 'Subtotal'} (excl. VAT)</span><b>${cur} ${money(proforma.subtotal)}</b></div>
+            ${discount ? `<div class="row"><span>Discount${proforma.discount?.type === 'PERCENT' ? ` ${qty(proforma.discount.value)}%` : ''}</span><b>− ${cur} ${money(discount)}</b></div>` : ''}
+            <div class="row"><span>VAT 15%</span><b>${cur} ${money(proforma.vatAmount)}</b></div>
+            ${exemptTotal > 0 && !discount ? `<div class="row muted"><span>VAT base / exempt</span><b class="nowrap">${money(vatBase)} / ${money(exemptTotal)}</b></div>` : ''}
+            <div class="grand"><span>${charges.length ? 'Total per month' : 'Grand total'}</span><b>${cur} ${money(proforma.grandTotal)}</b></div>
           </div>
         </div>
       </section>
+
+      ${charges.length ? `<section class="panel breakdown">
+        <div class="label">Paid once</div>
+        <div class="breakdown-grid">
+          <table class="breakdown-table">
+            <thead><tr><th class="left">#</th><th class="left">Description</th><th>VAT</th><th>Amount</th></tr></thead>
+            <tbody>${charges.map((c, i) => `<tr><td class="left index">${String(i + 1).padStart(2, '0')}</td><td class="left">${esc(c.name)}</td><td>${c.vatApplicable ? '15%' : 'Exempt'}</td><td class="amount">${money(c.amount)}</td></tr>`).join('')}</tbody>
+          </table>
+          <div class="totals">
+            <div class="row"><span>Subtotal (excl. VAT)</span><b>${cur} ${money(proforma.oneTimeSubtotal)}</b></div>
+            <div class="row"><span>VAT 15%</span><b>${cur} ${money(proforma.oneTimeVat)}</b></div>
+            <div class="grand"><span>Paid once</span><b>${cur} ${money(proforma.oneTimeTotal)}</b></div>
+          </div>
+        </div>
+      </section>` : ''}
 
       ${
         scopeNotes || terms || clientNotes

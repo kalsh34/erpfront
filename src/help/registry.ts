@@ -33,6 +33,20 @@ const ROUTE_PATTERNS: { pattern: RegExp; guideId: string }[] = [
   { pattern: /^\/guard\/shifts$/, guideId: 'guard-shifts' },
   { pattern: /^\/my-sites$/, guideId: 'guard-my-sites' },
   { pattern: /^\/my-profile$/, guideId: 'guard-my-profile' },
+  { pattern: /^\/crm\/today$/, guideId: 'crm-dashboard' },
+  { pattern: /^\/crm\/(care|clients(\/[^/]+)?)$/, guideId: 'crm-clients' },
+  { pattern: /^\/crm\/pipeline$/, guideId: 'crm-pipeline' },
+  { pattern: /^\/crm\/deals\/[^/]+$/, guideId: 'crm-deal' },
+  { pattern: /^\/crm\/activities$/, guideId: 'crm-follow-ups' },
+  { pattern: /^\/crm\/history$/, guideId: 'crm-history' },
+  { pattern: /^\/crm\/surveys(\/[^/]+)?$/, guideId: 'crm-surveys' },
+  { pattern: /^\/crm\/tenders(\/[^/]+)?$/, guideId: 'crm-tenders' },
+  { pattern: /^\/crm\/contracts(\/[^/]+)?$/, guideId: 'crm-agreements' },
+  { pattern: /^\/crm\/email(\/.*)?$/, guideId: 'crm-email' },
+  { pattern: /^\/crm\/handovers(\/[^/]+)?$/, guideId: 'crm-handovers' },
+  { pattern: /^\/crm\/reports(\/[^/]+)?$/, guideId: 'crm-reports' },
+  { pattern: /^\/crm\/settings$/, guideId: 'crm-settings' },
+  { pattern: /^\/marketing\/proformas(\/.*)?$/, guideId: 'proformas' },
 ];
 
 const ADMIN_ROLES: UserRole[] = [
@@ -894,6 +908,379 @@ const GUIDES: PageGuide[] = [
     actions: [],
     next: [{ label: 'My Profile (account settings)', route: '/profile', note: 'The editable account settings.' }],
     roles: [UserRole.GUARD],
+  },
+
+  // ── Sales & CRM ───────────────────────────────────────────────────────────
+  {
+    id: 'crm-dashboard',
+    module: 'Sales & CRM',
+    title: 'CRM dashboard',
+    purpose: 'Shows where sales stand today and what waits for somebody.',
+    prerequisites: [],
+    steps: [
+      { title: 'Read the numbers', items: [
+        { text: 'Open deals are an estimate: nobody has agreed yet. Signed agreements are what clients signed. Money that was really received is not kept in this system.' },
+        { text: 'The period at the top counts for results: won, lost and new deals. What is open is always shown as it is now.' },
+        { text: 'Choose a salesperson, business unit, source, organization or stage to narrow every number on the page.' },
+      ] },
+      { title: 'Act on it', items: [
+        { text: 'Click any number to open the records behind it.' },
+        { text: 'Read the reason under a suggestion, then approve it or choose Not now. Nothing is sent to a client by itself.' },
+      ] },
+    ],
+    problems: { title: 'Common mistakes', items: [
+      { text: 'Adding the estimate to the signed agreements: a deal that is signed is no longer an estimate.' },
+    ] },
+    actions: [
+      { label: 'Check now', does: 'Lets the agents look for work now instead of at their next time.', requiresPermission: 'crm.agent' },
+      { label: 'Add from a note', does: 'Reads a pasted message and proposes the client, person, deal and next step. You check it before it is saved.', requiresPermission: 'crm.write' },
+      { label: 'New deal', does: 'Opens the form for a new deal.', requiresPermission: 'crm.deal' },
+    ],
+    next: [{ label: 'Pipeline', route: '/crm/pipeline' }, { label: 'Follow-ups', route: '/crm/activities' }],
+    roles: [],
+  },
+  {
+    id: 'crm-clients',
+    module: 'Sales & CRM',
+    title: 'Clients and contacts',
+    purpose: 'One page for each client: the people, the places, the deals, the agreements, the complaints and everything that was said.',
+    prerequisites: [],
+    steps: [
+      { title: 'Add a client', items: [
+        { text: 'Type the name first. If the system finds a similar client, open that one instead of making a second.' },
+        { text: 'Add at least one person with a phone or an email, and say what they decide.' },
+        { text: 'Add the places that need guards. A place can later be connected to a site in Operations.', example: 'One client with three branches is one client with three places.' },
+      ] },
+      { title: 'Keep it true', items: [
+        { text: 'Change the status when the relationship changes. Do not contact stops all email to the client.' },
+        { text: 'Record a complaint under Care, with the person who solves it and a date.' },
+      ] },
+    ],
+    problems: { title: 'Common mistakes', items: [
+      { text: 'Two records for one client: use Merge. All deals, people and history move to the one you keep.' },
+    ] },
+    actions: [
+      { label: 'Merge', does: 'Moves everything into one client and archives the other.', requiresPermission: 'crm.archive', impact: 'locking' },
+      { label: 'Archive', does: 'Hides a client that has no open deal. It can be brought back.', requiresPermission: 'crm.archive' },
+    ],
+    next: [{ label: 'Pipeline', route: '/crm/pipeline' }, { label: 'History', route: '/crm/history' }],
+    roles: [],
+  },
+  {
+    id: 'crm-pipeline',
+    module: 'Sales & CRM',
+    title: 'Pipeline',
+    purpose: 'All deals by stage. Move a card when the client has really moved.',
+    prerequisites: [],
+    steps: [
+      { title: 'Use the board', items: [
+        { text: 'Drag a card to the next stage, or open the deal and choose the stage. The system says what is missing first.' },
+        { text: 'Switch to the list to search, filter, sort, save a view or download to Excel.' },
+        { text: 'A deal on hold is not counted in the forecast. Give the reason and the date to look again.' },
+      ] },
+      { title: 'Close a deal', items: [
+        { text: 'Won needs an accepted proforma or a won tender, and the length of the agreement. A manager can allow an exception with a written reason.' },
+        { text: 'Lost needs the true reason. It is used in the reports.' },
+      ] },
+    ],
+    problems: { title: 'Common mistakes', items: [
+      { text: 'Leaving a deal without a next step and a date: nobody will be reminded.' },
+    ] },
+    actions: [
+      { label: 'Won / Lost', does: 'Closes the deal. It can be reopened with a reason until Operations has accepted it.', requiresPermission: 'crm.close' },
+      { label: 'Give to somebody else', does: 'Changes the owner. The new owner is told.', requiresPermission: 'crm.assign' },
+    ],
+    next: [{ label: 'Dashboard', route: '/crm/today' }, { label: 'Reports', route: '/crm/reports' }],
+    roles: [],
+  },
+  {
+    id: 'crm-deal',
+    module: 'Sales & CRM',
+    title: 'Deal',
+    purpose: 'One possible agreement with one client: what they need, the price, the survey, the proforma, the tender, the closing and the handover.',
+    prerequisites: [],
+    steps: [
+      { title: 'Prepare the offer', items: [
+        { text: 'Add the guard posts. The price comes from the service roles.' },
+        { text: 'Plan a site survey when the place is new, then use its result for the posts.' },
+        { text: 'Make the proforma from the deal. The price of the deal follows the proforma that was issued.' },
+      ] },
+      { title: 'Finish', items: [
+        { text: 'Follow the steps shown at the top of the page; the next one is always marked.' },
+        { text: 'After it is won, prepare the agreement, then hand over to Operations.' },
+      ] },
+    ],
+    problems: { title: 'Common mistakes', items: [
+      { text: 'Typing a price that differs from the proforma: the deal says so until they agree again.' },
+    ] },
+    actions: [
+      { label: 'Make a proforma', does: 'Starts a draft with the posts and prices of the deal.', requiresPermission: 'proforma.write' },
+      { label: 'Hand over to Operations', does: 'Sends the places, the posts and the start date. Operations creates or chooses the sites.', requiresPermission: 'crm.handoff', impact: 'locking' },
+    ],
+    next: [{ label: 'Site surveys', route: '/crm/surveys' }, { label: 'Proformas', route: '/marketing/proformas' }],
+    roles: [],
+  },
+  {
+    id: 'crm-follow-ups',
+    module: 'Sales & CRM',
+    title: 'Follow-ups',
+    purpose: 'Calls, meetings, emails and tasks that somebody has to do.',
+    prerequisites: [],
+    steps: [
+      { title: 'Every morning', items: [
+        { text: 'Start with Overdue, then Today.' },
+        { text: 'Mark it done with one line about the result, and plan the next one.' },
+        { text: 'Change the date when it must wait. The old date stays in the history.' },
+      ] },
+    ],
+    problems: { title: 'Common mistakes', items: [
+      { text: 'Marking a call as done without a result: the next person does not know what was said.' },
+    ] },
+    actions: [
+      { label: 'Done', does: 'Closes the follow-up with the result.', requiresPermission: 'crm.write' },
+      { label: 'New follow-up', does: 'Plans a call, meeting, visit or task for you or somebody else.', requiresPermission: 'crm.write' },
+    ],
+    next: [{ label: 'History', route: '/crm/history' }, { label: 'Pipeline', route: '/crm/pipeline' }],
+    roles: [],
+  },
+  {
+    id: 'crm-history',
+    module: 'Sales & CRM',
+    title: 'Communication history',
+    purpose: 'Everything that was said with clients, in one list: calls, meetings, messages, emails and notes.',
+    prerequisites: [],
+    steps: [
+      { title: 'Find something', items: [
+        { text: 'Search a word, or choose the kind, the person and the dates.' },
+        { text: 'Open the client or deal from any line.' },
+      ] },
+    ],
+    problems: null,
+    actions: [
+
+    ],
+    next: [{ label: 'Clients', route: '/crm/clients' }, { label: 'Email', route: '/crm/email' }],
+    roles: [],
+  },
+  {
+    id: 'crm-surveys',
+    module: 'Sales & CRM',
+    title: 'Site surveys',
+    purpose: 'Plan a visit, write what was seen and turn it into the guard posts for the offer.',
+    prerequisites: [],
+    steps: [
+      { title: 'Before the visit', items: [
+        { text: 'Choose the deal or client, the place, the date and who goes.' },
+      ] },
+      { title: 'At the place', items: [
+        { text: 'Write the risks, the entrances, the hours and the posts that are needed. Add photos.' },
+      ] },
+      { title: 'After', items: [
+        { text: 'Send the report for approval. After approval use the posts in the deal with one button.' },
+      ] },
+    ],
+    problems: { title: 'Common mistakes', items: [
+      { text: 'Writing the client\'s alarm or access details in a normal note: use the confidential field, which only people with that right can read.' },
+    ] },
+    actions: [
+      { label: 'Approve', does: 'Confirms the report, so its posts can be used in the offer.', requiresPermission: 'crm.survey.approve' },
+      { label: 'Use in the deal', does: 'Copies the recommended posts to the deal.', requiresPermission: 'crm.deal' },
+    ],
+    next: [{ label: 'Pipeline', route: '/crm/pipeline' }, { label: 'Proformas', route: '/marketing/proformas' }],
+    roles: [],
+  },
+  {
+    id: 'proformas',
+    module: 'Sales & CRM',
+    title: 'Proformas',
+    purpose: 'Numbered price offers for clients, from the draft to the client\'s answer.',
+    prerequisites: ['A client company and its place.', 'Service roles with prices.'],
+    steps: [
+      { title: 'Make it', items: [
+        { text: 'Choose the client, add the guard posts and the one-time prices, then check the total, the validity and the payment terms.' },
+        { text: 'A discount or a special price may need approval first. The page says so.' },
+      ] },
+      { title: 'Issue and send', items: [
+        { text: 'Issuing fixes the document. To change it, make a new version; the old one stays readable.' },
+        { text: 'Save it as PDF or send it by email, then record how it was delivered.' },
+      ] },
+      { title: 'Follow up', items: [
+        { text: 'Record the answer: accepted, declined or withdrawn. The deal moves by itself.' },
+      ] },
+    ],
+    problems: { title: 'Common mistakes', items: [
+      { text: 'Sending a draft: a draft has no value for the client and says so on the page.' },
+    ] },
+    actions: [
+      { label: 'Send for approval', does: 'Asks somebody with the right to approve the price.', requiresPermission: 'proforma.write' },
+      { label: 'Approve', does: 'Allows the proforma to be issued.', requiresPermission: 'proforma.discount' },
+      { label: 'Issue', does: 'Fixes the document and its number. It can no longer be edited.', requiresPermission: 'proforma.issue', impact: 'statutory' },
+      { label: 'New version', does: 'Copies the proforma to a new draft. The old one is replaced when the new one is issued.', requiresPermission: 'proforma.write' },
+    ],
+    next: [{ label: 'Pipeline', route: '/crm/pipeline' }, { label: 'Agreements', route: '/crm/contracts' }],
+    roles: [],
+  },
+  {
+    id: 'crm-tenders',
+    module: 'Sales & CRM',
+    title: 'Tenders',
+    purpose: 'Every tender with its deadlines, documents, decision, bid and result.',
+    prerequisites: [],
+    steps: [
+      { title: 'Decide', items: [
+        { text: 'Add the tender with the exact deadline, date and hour, in Ethiopian time.' },
+        { text: 'Check that we qualify, then a manager decides go or no-go.' },
+      ] },
+      { title: 'Prepare', items: [
+        { text: 'Tick each document and add its file. The page shows what is missing and how long is left.' },
+        { text: 'The bid must be approved before it is marked as sent. The system does not send the bid; a person does.' },
+      ] },
+      { title: 'Afterwards', items: [
+        { text: 'Record the opening, the evaluation and the result with the reason. A won tender moves its deal.' },
+        { text: 'Keep the bid security in view until it is returned.' },
+      ] },
+    ],
+    problems: { title: 'Common mistakes', items: [
+      { text: 'Entering only the day of the deadline: many tenders close in the morning.' },
+    ] },
+    actions: [
+      { label: 'Go / No-go', does: 'Decides whether we take part, with a reason.', requiresPermission: 'crm.tender.approve' },
+      { label: 'Approve the bid', does: 'Confirms the final documents and the price.', requiresPermission: 'crm.tender.approve' },
+    ],
+    next: [{ label: 'Pipeline', route: '/crm/pipeline' }, { label: 'Reports', route: '/crm/reports' }],
+    roles: [],
+  },
+  {
+    id: 'crm-agreements',
+    module: 'Sales & CRM',
+    title: 'Agreements and renewals',
+    purpose: 'Signed agreements with their dates, changes, billing and renewals.',
+    prerequisites: [],
+    steps: [
+      { title: 'Prepare', items: [
+        { text: 'Start from the won deal: the client, the price and the places are filled in.' },
+        { text: 'Send it for approval, then record the signature with the date and the signed file.' },
+      ] },
+      { title: 'Look after it', items: [
+        { text: 'A change of price, time or place is recorded as a change with its own date. The old values stay visible.' },
+        { text: 'Start the renewal while there is time. The system reminds you before the end.' },
+      ] },
+    ],
+    problems: { title: 'Common mistakes', items: [
+      { text: 'Changing the dates of a signed agreement by hand: record a change or a renewal instead.' },
+    ] },
+    actions: [
+      { label: 'Record the signature', does: 'Makes the agreement active from its start date.', requiresPermission: 'crm.contract.approve', impact: 'statutory' },
+      { label: 'Renew', does: 'Opens a renewal deal connected to this agreement.', requiresPermission: 'crm.contract' },
+      { label: 'End', does: 'Ends the agreement early, with the reason and the date.', requiresPermission: 'crm.contract.approve', impact: 'locking' },
+    ],
+    next: [{ label: 'Clients', route: '/crm/clients' }, { label: 'Pipeline', route: '/crm/pipeline' }],
+    roles: [],
+  },
+  {
+    id: 'crm-email',
+    module: 'Sales & CRM',
+    title: 'Email',
+    purpose: 'Email to one client or, with approval, to a group of clients.',
+    prerequisites: ['The mail provider is set up on the server. Until then you can prepare everything, but nothing is sent. The page says so.'],
+    steps: [
+      { title: 'One person', items: [
+        { text: 'Choose the client, the person and a ready text, read it, then send it. It appears in the history of the client.' },
+      ] },
+      { title: 'A campaign', items: [
+        { text: 'Make a group from filters. People who asked not to be contacted, or have no valid reason to be written to, are left out by the system.' },
+        { text: 'Write the text, send a test to yourself, then ask for approval. After approval it goes out in small parts.' },
+        { text: 'Answers, opt-outs and addresses that do not work are shown for each person.' },
+      ] },
+    ],
+    problems: { title: 'Common mistakes', items: [
+      { text: 'Buying a list of addresses: only write to people who have a reason to hear from us.' },
+    ] },
+    actions: [
+      { label: 'Send a test', does: 'Sends the campaign only to your own address.', requiresPermission: 'crm.campaign' },
+      { label: 'Approve and send', does: 'Starts the sending. It can be paused.', requiresPermission: 'crm.campaign.approve', impact: 'irreversible' },
+    ],
+    next: [{ label: 'History', route: '/crm/history' }, { label: 'CRM settings', route: '/crm/settings?tab=email' }],
+    roles: [],
+  },
+  {
+    id: 'crm-handovers',
+    module: 'Sales & CRM',
+    title: 'Handovers from Sales',
+    purpose: 'Work that Sales won and Operations has to start.',
+    prerequisites: [],
+    steps: [
+      { title: 'Check and accept', items: [
+        { text: 'Open the handover and read the places, the guards, the start date and what was promised.' },
+        { text: 'For each place, choose the site that already exists or create a new one. Similar sites are shown so that none is made twice.' },
+        { text: 'Accept it, or send it back with what is missing.' },
+      ] },
+      { title: 'Start the work', items: [
+        { text: 'Assign guards in Guards and Rotations as usual. The handover assigns nobody by itself.' },
+        { text: 'Finish the handover when the site is running. Sales is told.' },
+      ] },
+    ],
+    problems: { title: 'Common mistakes', items: [
+      { text: 'Creating a second site for a renewal: choose the site that is already there.' },
+    ] },
+    actions: [
+      { label: 'Accept', does: 'Connects or creates the sites.', requiresPermission: 'crm.handover', impact: 'locking' },
+      { label: 'Send back', does: 'Returns it to Sales with your reason.', requiresPermission: 'crm.handover' },
+      { label: 'Finish', does: 'Marks the start as complete.', requiresPermission: 'crm.handover' },
+    ],
+    next: [{ label: 'Guards', route: '/guards' }, { label: 'Sites', route: '/sites' }],
+    roles: [],
+  },
+  {
+    id: 'crm-reports',
+    module: 'Sales & CRM',
+    title: 'Sales reports',
+    purpose: 'Exact lists and charts about clients, deals, proformas, tenders, campaigns and agreements.',
+    prerequisites: [],
+    steps: [
+      { title: 'Use a report', items: [
+        { text: 'Open a report, choose the dates and filters, and click a column to sort.' },
+        { text: 'Excel downloads the same rows with the same filters. The download is written in the audit log.' },
+        { text: 'Save the filters as a view when you need the same report every month.' },
+      ] },
+      { title: 'Charts', items: [
+        { text: 'The charts always show the last 12 months. The exact numbers are under every chart.' },
+      ] },
+    ],
+    problems: { title: 'Common mistakes', items: [
+      { text: 'Comparing a report about closed deals with one about open deals: the dates mean different things. The line under the title says which.' },
+    ] },
+    actions: [
+      { label: 'Excel', does: 'Downloads all rows of the report, not only this page.', requiresPermission: 'crm.export' },
+    ],
+    next: [{ label: 'Dashboard', route: '/crm/today' }, { label: 'Pipeline', route: '/crm/pipeline' }],
+    roles: [],
+  },
+  {
+    id: 'crm-settings',
+    module: 'Sales & CRM',
+    title: 'CRM settings',
+    purpose: 'How the CRM works for everybody: lists, stages, approvals, reminders, targets and limits.',
+    prerequisites: [],
+    steps: [
+      { title: 'Change something', items: [
+        { text: 'Open the part you need. Each block has its own Save.' },
+        { text: 'Switch a choice off instead of removing it. Older records keep it.' },
+        { text: 'Targets are for one month, in ETB.' },
+      ] },
+      { title: 'Email', items: [
+        { text: 'The mail provider itself is set up on the server, not here. The page shows which values are still missing, never the secrets.' },
+      ] },
+    ],
+    problems: { title: 'Common mistakes', items: [
+      { text: 'Turning on AI writing without agreement: the text of notes then leaves the server.' },
+    ] },
+    actions: [
+      { label: 'Make a new key', does: 'Replaces the key for website leads. The old key stops working at once.', requiresPermission: 'crm.settings', impact: 'locking' },
+      { label: 'Import', does: 'Brings companies and open proformas of the ERP into the CRM. It can be run again safely.', requiresPermission: 'crm.settings' },
+    ],
+    next: [{ label: 'Dashboard', route: '/crm/today' }],
+    roles: [],
   },
 ];
 

@@ -1,232 +1,53 @@
-import { useCallback, useEffect, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Printer, Send, Ban, CheckCircle2 } from 'lucide-react';
-import { PageHeader } from '../../components/ui/PageHeader';
+import { Ban, CalendarPlus, Check, CheckCircle2, CopyPlus, Mail, Pencil, Printer, Send, ThumbsDown, Truck, Undo2 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
-import { useCalendar } from '../../components/ui/CalendarDate';
+import { Modal } from '../../components/ui/Modal';
+import { DateInput, useCalendar } from '../../components/ui/CalendarDate';
 import { useCan } from '../../stores/authStore';
-import { marketing, apiError } from './api';
+import { Account, Contact, crm, PROFORMA, Setup, useBi, useL, ymd } from '../crm/crm';
+import { Badge, Facts, MailModal, Notice, TaskModal, Text, useAsk, useAsync, Warn } from '../crm/blocks';
+import { Chip, ErrorBar, Footer, PAGE, Row, Section, Skeleton } from '../crm/parts';
+import { Head } from '../crm/table';
+import { marketing } from './api';
 import { printProforma } from './proformaDocument';
-import {
-  GENDER_LABELS,
-  SHIFT_LABELS,
-  STATUS_CLASSES,
-  STATUS_LABELS,
-  asCompany,
-  asSite,
-  fmtDate,
-  fmtMoney,
-  type Proforma,
-} from './types';
+import { asCompany, asSite, BILLING_LABELS, fmtDate, fmtMoney, GENDER_LABELS, personName, SHIFT_LABELS, type Proforma } from './types';
+
+const METHODS = { EMAIL: { en: 'Email, sent outside this system', am: 'ኢሜይል፣ ከዚህ ሲስተም ውጭ የተላከ' }, HAND: { en: 'By hand', am: 'በእጅ' }, WHATSAPP: { en: 'WhatsApp or Telegram', am: 'WhatsApp ወይም Telegram' }, OTHER: { en: 'Another way', am: 'በሌላ መንገድ' } };
+function DeliveryModal({ p, onClose, onDone }: { p: Proforma; onClose: () => void; onDone: () => void }) {
+  const L = useL(); const b = useBi(); const a = useAsync(); const company = asCompany(p.companyId); const [f, setF] = useState({ method: 'HAND', to: company?.contacts?.find((c) => c.isPrimary)?.fullName ?? company?.name ?? '', note: '', followUpAt: '' });
+  return <Modal open onClose={onClose} title={L('The client has it now', 'ደንበኛው አሁን አለው')} subtitle={L('This only writes down how it was delivered. It does not send anything.', 'ይህ እንዴት እንደደረሰ ብቻ ይመዘግባል። ምንም አይልክም።')} footer={<Footer busy={a.busy} onClose={onClose} onSave={() => void a.run(() => marketing.proformas.step(p._id, 'delivery', { ...f, followUpAt: f.followUpAt || undefined })).then((ok) => ok && onDone())} label={L('Save', 'አስቀምጥ')} />}><ErrorBar text={a.error} /><div className="grid sm:grid-cols-2 gap-4"><Row label={L('How?', 'እንዴት?')}><select className="v-input" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{Object.entries(METHODS).map(([k, n]) => <option key={k} value={k}>{b(n)}</option>)}</select></Row><Row label={L('Who got it?', 'ማን ተቀበለ?')}><input className="v-input" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Row><DateInput label={L('Ask for an answer on (empty = the usual days)', 'መልስ የሚጠየቅበት ቀን (ባዶ = የተለመደው)')} value={f.followUpAt} min={ymd(new Date())} onChange={(v: string) => setF({ ...f, followUpAt: v })} /><Row label={L('Note', 'ማስታወሻ')}><input className="v-input" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Row></div></Modal>;
+}
 
 export default function ProformaDetailPage() {
-  useCalendar();
-  const { id = '' } = useParams();
-  const navigate = useNavigate();
-  const may = useCan();
-  const canIssue = may('proforma.issue');
-  const canManage = may('proforma.status');
-
-  const [proforma, setProforma] = useState<Proforma | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState('');
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      setProforma(await marketing.proformas.get(id));
-    } catch (e) {
-      setError(apiError(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const move = async (status: string, label: string) => {
-    if (!proforma) return;
-    if (!window.confirm(`${label} ${proforma.number}?`)) return;
-    setBusy(status);
-    setError('');
-    try {
-      if (status === 'ISSUED') await marketing.proformas.issue(proforma._id);
-      else await marketing.proformas.setStatus(proforma._id, status);
-      await load();
-    } catch (e) {
-      setError(apiError(e));
-    } finally {
-      setBusy('');
-    }
-  };
-
-  if (loading) return <LoadingSpinner text="Loading proforma…" />;
-  if (!proforma) {
-    return (
-      <div className="max-w-3xl mx-auto px-4 py-10">
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error || 'Proforma not found.'}
-        </div>
-        <Button variant="outline" className="mt-4" onClick={() => navigate('/marketing/proformas')}>
-          <ArrowLeft className="w-4 h-4" /> Back to proformas
-        </Button>
-      </div>
-    );
-  }
-
-  const company = asCompany(proforma.companyId);
-  const site = asSite(proforma.siteId);
-
-  return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6">
-      <PageHeader
-        title={proforma.number}
-        subtitle={`${company?.name ?? 'Client'}${site?.siteName ? ` — ${site.siteName}` : ''}`}
-        breadcrumbs={[{ label: 'Proformas', path: '/marketing/proformas' }, { label: proforma.number }]}
-        action={
-          <div className="flex gap-2">
-            <Link to="/marketing/proformas">
-              <Button variant="outline"><ArrowLeft className="w-4 h-4" /> Back</Button>
-            </Link>
-            <Button variant="outline" onClick={() => printProforma(proforma)}>
-              <Printer className="w-4 h-4" /> Print / Save PDF
-            </Button>
-          </div>
-        }
-      />
-
-      {error && (
-        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
-      )}
-
-      <div className="bg-surface border border-line rounded-2xl p-5 mb-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${STATUS_CLASSES[proforma.status] ?? ''}`}>
-            {STATUS_LABELS[proforma.status] ?? proforma.status}
-          </span>
-          <div className="text-xs text-muted">
-            Issued {fmtDate(proforma.issueDate)} · valid until {fmtDate(proforma.validityDate)} ({proforma.validityDays} days)
-            {proforma.issuedAt ? ` · locked ${fmtDate(proforma.issuedAt)}` : ''}
-          </div>
-        </div>
-
-        <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
-          <div>
-            <h3 className="text-xs uppercase tracking-wide text-muted mb-2">Client</h3>
-            <div className="font-medium text-ink">{company?.name}</div>
-            {company?.nameAm && <div className="text-xs text-muted">{company.nameAm}</div>}
-            <div className="text-muted mt-1">TIN: {company?.tin ?? '—'}</div>
-            <div className="text-muted">{[company?.address, company?.city, company?.region, company?.country].filter(Boolean).join(', ')}</div>
-            <div className="text-muted">{company?.primaryPhone} · {company?.primaryEmail}</div>
-          </div>
-          <div>
-            <h3 className="text-xs uppercase tracking-wide text-muted mb-2">Site</h3>
-            <div className="font-medium text-ink">{site?.siteName}</div>
-            <div className="text-muted">{[site?.address, site?.city, site?.region].filter(Boolean).join(', ') || '—'}</div>
-            {site?.specialRequirements && <div className="text-xs text-muted mt-1">{site.specialRequirements}</div>}
-          </div>
-        </div>
-      </div>
-
-      <div className="bg-surface border border-line rounded-2xl overflow-hidden mb-4">
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
-            <thead className="bg-canvas border-b border-line">
-              <tr className="text-left text-xs uppercase tracking-wide text-muted">
-                <th className="px-4 py-3 font-semibold">Role</th>
-                <th className="px-4 py-3 font-semibold">Shift</th>
-                <th className="px-4 py-3 font-semibold text-center">Posts/day</th>
-                <th className="px-4 py-3 font-semibold text-center">Multiplier</th>
-                <th className="px-4 py-3 font-semibold text-center">Headcount</th>
-                <th className="px-4 py-3 font-semibold text-right">Rate</th>
-                <th className="px-4 py-3 font-semibold text-right">Line total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {proforma.items.map((item, index) => (
-                <tr key={`${item.roleId}-${index}`} className="border-b border-line last:border-0">
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-ink">{item.roleName}</div>
-                    <div className="text-xs text-muted">
-                      {item.roleCode} · {GENDER_LABELS[item.gender] ?? item.gender} · {item.vatApplicable ? 'VAT 15%' : 'VAT exempt'}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-muted">{SHIFT_LABELS[item.shiftPattern] ?? item.shiftPattern}</td>
-                  <td className="px-4 py-3 text-center">{item.postsPerDay}</td>
-                  <td className="px-4 py-3 text-center text-muted">{item.multiplier}</td>
-                  <td className="px-4 py-3 text-center font-medium">{item.totalHeadcount}</td>
-                  <td className="px-4 py-3 text-right">{fmtMoney(item.unitRate)}</td>
-                  <td className="px-4 py-3 text-right font-medium">{fmtMoney(item.lineTotal)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="border-t border-line px-4 py-3 flex justify-end">
-          <div className="w-full sm:w-72 space-y-1 text-sm">
-            <div className="flex justify-between"><span className="text-muted">Subtotal</span><span>{fmtMoney(proforma.subtotal)}</span></div>
-            <div className="flex justify-between"><span className="text-muted">VAT 15%</span><span>{fmtMoney(proforma.vatAmount)}</span></div>
-            <div className="flex justify-between font-semibold text-base border-t border-line pt-2">
-              <span>Grand total</span><span>{fmtMoney(proforma.grandTotal)}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {(proforma.shiftNote || proforma.notes || proforma.internalNotes) && (
-        <div className="bg-surface border border-line rounded-2xl p-5 mb-4 space-y-4">
-          {proforma.shiftNote && (
-            <div>
-              <h3 className="text-xs uppercase tracking-wide text-muted mb-1">Shift notes</h3>
-              <p className="text-sm text-ink whitespace-pre-line">{proforma.shiftNote}</p>
-            </div>
-          )}
-          {proforma.notes && (
-            <div>
-              <h3 className="text-xs uppercase tracking-wide text-muted mb-1">Notes</h3>
-              <p className="text-sm text-ink whitespace-pre-line">{proforma.notes}</p>
-            </div>
-          )}
-          {proforma.internalNotes && (
-            <div>
-              <h3 className="text-xs uppercase tracking-wide text-muted mb-1">Internal notes</h3>
-              <p className="text-sm text-muted whitespace-pre-line">{proforma.internalNotes}</p>
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="flex flex-wrap gap-2">
-        {proforma.status === 'DRAFT' && canIssue && (
-          <Button
-            className="!bg-[#C9A227] hover:!bg-[#b08f1f] !text-[#0A2540]"
-            disabled={!!busy}
-            onClick={() => void move('ISSUED', 'Issue')}
-          >
-            <Send className="w-4 h-4" /> {busy === 'ISSUED' ? 'Issuing…' : 'Issue Proforma'}
-          </Button>
-        )}
-        {proforma.status === 'ISSUED' && canManage && (
-          <>
-            <Button variant="outline" disabled={!!busy} onClick={() => void move('ACCEPTED', 'Mark as accepted')}>
-              <CheckCircle2 className="w-4 h-4" /> Mark Accepted
-            </Button>
-            <Button variant="outline" disabled={!!busy} onClick={() => void move('CONVERTED', 'Mark as converted')}>
-              Converted to contract
-            </Button>
-          </>
-        )}
-        {['DRAFT', 'ISSUED', 'ACCEPTED', 'EXPIRED'].includes(proforma.status) && canManage && (
-          <Button variant="danger" disabled={!!busy} onClick={() => void move('CANCELLED', 'Cancel')}>
-            <Ban className="w-4 h-4" /> Cancel
-          </Button>
-        )}
-      </div>
-    </div>
-  );
+  useCalendar(); const { id = '' } = useParams(); const nav = useNavigate(); const may = useCan(); const L = useL(); const b = useBi(); const [p, setP] = useState<Proforma | null>(null); const [error, setError] = useState(''); const [good, setGood] = useState(''); const [modal, setModal] = useState<'' | 'delivery' | 'mail' | 'task'>(''); const [side, setSide] = useState<{ setup: Setup; account: Account; contacts: Contact[] } | null>(null); const a = useAsync(); const ask = useAsk();
+  const load = useCallback(async () => { try { setP(await marketing.proformas.get(id)); setError(''); } catch (e) { setError((e as any)?.response?.data?.message || (e as Error).message); } }, [id]); useEffect(() => { setP(null); void load(); }, [load]);
+  if (!p) return <div className={PAGE}><ErrorBar text={error} />{error ? <Button variant="outline" onClick={() => void load()}>{L('Try again', 'እንደገና ሞክር')}</Button> : <Skeleton rows={4} />}</div>;
+  const company = asCompany(p.companyId); const site = asSite(p.siteId); const cur = p.currency || 'ETB'; const M = (n?: number) => fmtMoney(n, cur); const s = p.status; const write = may('proforma.write'); const issue = may('proforma.issue'); const judge = p.discountAmount ? may('proforma.discount') : issue || may('proforma.discount'); const status = may('proforma.status'); const d = p.deal; const after = (m = '') => { setModal(''); setGood(m); void load(); };
+  const step = (name: string, m: string) => void a.run(() => marketing.proformas.step(p._id, name)).then((ok) => ok && after(m)); const set = (to: string, note?: string) => marketing.proformas.setStatus(p._id, to, note); const newer = p.versions?.find((x) => x._id === p.supersededBy) ?? p.versions?.filter((x) => (x.revision ?? 0) > (p.revision ?? 0) && x.status !== 'CANCELLED').pop();
+  /** Email and tasks need the client of the deal, so they are only offered when the proforma belongs to one. */
+  const withDeal = (what: 'mail' | 'task') => void a.run(async () => { if (!side) { const [setup, v] = await Promise.all([crm.get<Setup>('/setup'), crm.get<{ account: Account; contacts: Contact[] }>(`/accounts/${d!.accountId}`)]); setSide({ setup, account: v.account, contacts: v.contacts }); } setModal(what); });
+  const people = [[L('Prepared by', 'ያዘጋጀው'), personName(p.createdBy)], [L('Sent for approval by', 'ለማጽደቅ የላከው'), personName(p.submittedBy)], [L('Approved by', 'ያጸደቀው'), personName(p.approvedBy)], [L('Issued by', 'ያወጣው'), personName(p.issuedBy)], [L('Issued on', 'የወጣበት'), p.issuedAt && fmtDate(p.issuedAt)], [L('Client answered on', 'ደንበኛው የመለሰበት'), p.respondedAt && fmtDate(p.respondedAt)]] as [string, ReactNode][];
+  return <div className={PAGE}><Head back={{ to: '/marketing/proformas', name: L('Proformas', 'ፕሮፎርማዎች') }} title={p.number} purpose={<span className="flex flex-wrap items-center gap-2">{company?.name}{site?.siteName && ` · ${site.siteName}`}{p.pastValidity ? <Chip tone="warn">{b(PROFORMA.EXPIRED.n)}</Chip> : <Badge of={PROFORMA} value={s} />}{d && <Link className="text-primary-600 hover:underline" to={`/crm/deals/${d._id}`}>{d.code} {d.title}</Link>}</span>}
+      action={<><Button variant="outline" onClick={() => printProforma(p)}><Printer className="w-4 h-4" />{L('Print / PDF', 'አትም / PDF')}</Button>
+        {s === 'DRAFT' && write && <Button variant="outline" onClick={() => nav(`/marketing/proformas/${p._id}/edit`)}><Pencil className="w-4 h-4" />{L('Edit', 'አስተካክል')}</Button>}
+        {s === 'DRAFT' && write && p.approvalNeeded && <Button disabled={a.busy} onClick={() => step('submit', L('Sent for approval.', 'ለማጽደቅ ተልኳል።'))}><Send className="w-4 h-4" />{L('Send for approval', 'ለማጽደቅ ላክ')}</Button>}
+        {['REVIEW', 'APPROVED'].includes(s) && (issue || judge) && <Button variant="outline" onClick={() => ask.open({ title: L('Send it back to be changed?', 'እንዲስተካከል ይመለስ?'), reason: L('What has to change?', 'ምን መቀየር አለበት?'), ok: L('Send back', 'መልስ'), go: (note) => marketing.proformas.step(p._id, 'return', { note }), done: () => after() })}><Undo2 className="w-4 h-4" />{L('Send back', 'መልስ')}</Button>}
+        {s === 'REVIEW' && judge && <Button disabled={a.busy} onClick={() => step('approve', L('Approved. It can be issued now.', 'ጸድቋል። አሁን ማውጣት ይቻላል።'))}><Check className="w-4 h-4" />{L('Approve', 'አጽድቅ')}</Button>}
+        {((s === 'DRAFT' && !p.approvalNeeded) || s === 'APPROVED') && issue && <Button onClick={() => ask.open({ title: L(`Issue ${p.number}?`, `${p.number} ይውጣ?`), text: L(`${company?.name}: ${M(p.grandTotal)} a month, valid until ${fmtDate(p.validityDate)}.\nAfter this it is locked. A change needs a new version.`, `${company?.name}፦ በወር ${M(p.grandTotal)}፣ እስከ ${fmtDate(p.validityDate)} ያገለግላል።\nከዚህ በኋላ ይቆለፋል። ለውጥ አዲስ ቅጂ ይፈልጋል።`), ok: L('Issue it', 'አውጣ'), go: () => marketing.proformas.issue(p._id), done: () => after(L('Issued. Give it to the client, then write down how they got it.', 'ወጥቷል። ለደንበኛው ይስጡ፣ ከዚያ እንዴት እንደደረሳቸው ይመዝግቡ።')) })}><Send className="w-4 h-4" />{L('Issue', 'አውጣ')}</Button>}
+        {['ISSUED', 'ACCEPTED'].includes(s) && d && may('crm.email') && <Button variant="outline" disabled={a.busy} onClick={() => withDeal('mail')}><Mail className="w-4 h-4" />{L('Email it', 'በኢሜይል ላክ')}</Button>}
+        {s === 'ISSUED' && status && <><Button variant="outline" onClick={() => ask.open({ title: L('The client said no?', 'ደንበኛው አልተቀበሉም?'), reason: L('What did they say?', 'ምን አሉ?'), ok: L('Rejected', 'ውድቅ ሆኗል'), go: (note) => set('REJECTED', note), done: () => after() })}><ThumbsDown className="w-4 h-4" />{L('Rejected', 'ውድቅ')}</Button><Button onClick={() => ask.open({ title: L('The client accepted it?', 'ደንበኛው ተቀብለዋል?'), text: d ? L('The deal takes over this price.', 'ስምምነቱ ይህን ዋጋ ይወስዳል።') : undefined, reason: L('Note, for example the number of their letter', 'ማስታወሻ፣ ለምሳሌ የደብዳቤያቸው ቁጥር'), optional: true, ok: L('Accepted', 'ተቀብለዋል'), go: (note) => set('ACCEPTED', note), done: () => after(L('Accepted. Now the deal can be won.', 'ተቀባይነት አግኝቷል። አሁን ስምምነቱ እንደተሳካ ማድረግ ይቻላል።')) })}><CheckCircle2 className="w-4 h-4" />{L('Accepted', 'ተቀብለዋል')}</Button></>}
+        {['ISSUED', 'EXPIRED', 'REJECTED', 'WITHDRAWN'].includes(s) && write && !newer && <Button variant="outline" disabled={a.busy} title={L('Copies this one to a new draft. This one stays as it was sent.', 'ይህን ወደ አዲስ ረቂቅ ይገለብጣል። ይህ እንደተላከው ይቆያል።')} onClick={() => void a.run(async () => { const n = await marketing.proformas.step(p._id, 'revise'); nav(`/marketing/proformas/${n._id}/edit`); })}><CopyPlus className="w-4 h-4" />{L('New version', 'አዲስ ቅጂ')}</Button>}</>} />
+    <ErrorBar text={a.error || error} onClose={() => a.setError('')} /><Notice text={good} onClose={() => setGood('')} />{s === 'DRAFT' && p.reviewNote && <Warn>{L('Sent back:', 'ተመልሷል፦')} {p.reviewNote}</Warn>}{s === 'DRAFT' && p.approvalNeeded && <Warn tone="info">{L('This proforma has to be approved before it can be issued, because of the rules in CRM settings (for example a discount or a high amount).', 'በCRM ቅንብሮች ደንብ ምክንያት (ለምሳሌ ቅናሽ ወይም ከፍተኛ መጠን) ይህ ፕሮፎርማ ከመውጣቱ በፊት መጽደቅ አለበት።')}</Warn>}
+    {newer && <Warn>{L('There is a newer version:', 'አዲስ ቅጂ አለ፦')} <Link className="underline font-medium" to={`/marketing/proformas/${newer._id}`}>{newer.number}</Link></Warn>}{p.pastValidity && !newer && <Warn>{L(`It ran out on ${fmtDate(p.validityDate)}. If the client still wants it, make a new version with new dates.`, `በ${fmtDate(p.validityDate)} ጊዜው አልፏል። ደንበኛው አሁንም ከፈለጉ አዲስ ቀን ያለው አዲስ ቅጂ ያዘጋጁ።`)}</Warn>}
+    <div className="grid lg:grid-cols-3 gap-5"><div className="lg:col-span-2 space-y-5"><Section title={L('A month', 'በወር')}><div className="overflow-x-auto -mx-4 sm:-mx-5"><table className="min-w-full text-sm"><thead><tr className="text-left text-xs text-muted border-b border-line">{[L('Service', 'አገልግሎት'), L('Posts', 'ቦታዎች'), L('People', 'ሰዎች'), L('Rate', 'ዋጋ'), L('Total', 'ድምር')].map((h, i) => <th key={h} className={`px-4 py-2 font-semibold ${i ? 'text-right' : ''}`}>{h}</th>)}</tr></thead><tbody>{p.items.map((x, i) => <tr key={`${x.roleId}${i}`} className="border-b border-line"><td className="px-4 py-2.5"><span className="text-ink font-medium">{x.roleName}</span><span className="block text-xs text-muted">{[x.roleCode, x.gender !== 'NA' && GENDER_LABELS[x.gender], SHIFT_LABELS[x.shiftPattern], x.vatApplicable ? 'VAT 15%' : L('no VAT', 'ያለ ቫት')].filter(Boolean).join(' · ')}</span></td><td className="px-4 py-2.5 text-right tabular-nums">{x.postsPerDay}</td><td className="px-4 py-2.5 text-right tabular-nums">{x.totalHeadcount}</td><td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap">{M(x.unitRate)}</td><td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap font-medium text-ink">{M(x.lineTotal)}</td></tr>)}</tbody></table></div>
+        <div className="ml-auto sm:w-80 mt-3"><Facts rows={[[L('Before VAT', 'ከቫት በፊት'), M(p.subtotal)], [L('Discount', 'ቅናሽ') + (p.discount?.type === 'PERCENT' ? ` ${p.discount.value}%` : ''), p.discountAmount ? `− ${M(p.discountAmount)}` : ''], ['VAT 15%', M(p.vatAmount)]]} /><p className="mt-2 pt-2 border-t border-line flex justify-between font-semibold text-ink"><span>{L('Every month', 'በየወሩ')}</span><span className="tabular-nums">{M(p.grandTotal)}</span></p>{!!p.discountAmount && p.discount?.reason && <p className="text-xs text-muted mt-1">{L('Why a discount:', 'የቅናሹ ምክንያት፦')} {p.discount.reason}</p>}</div></Section>
+      {!!p.oneTimeCharges?.length && <Section title={L('Paid once', 'አንድ ጊዜ የሚከፈል')}><ul className="text-sm divide-y divide-line">{p.oneTimeCharges.map((c, i) => <li key={`${c.name}${i}`} className="flex justify-between py-1.5 text-ink"><span>{c.name}{!c.vatApplicable && <span className="text-xs text-muted"> · {L('no VAT', 'ያለ ቫት')}</span>}</span><span className="tabular-nums">{M(c.amount)}</span></li>)}</ul><div className="ml-auto sm:w-80 mt-3"><Facts rows={[[L('Before VAT', 'ከቫት በፊት'), M(p.oneTimeSubtotal)], ['VAT 15%', M(p.oneTimeVat)]]} /><p className="mt-2 pt-2 border-t border-line flex justify-between font-semibold text-ink"><span>{L('Once', 'አንድ ጊዜ')}</span><span className="tabular-nums">{M(p.oneTimeTotal)}</span></p></div></Section>}
+      {(p.shiftNote || p.notes || p.terms || p.paymentTerms || p.internalNotes || p.responseNote) && <Section title={L('Texts', 'ጽሑፎች')}><Text title={L('What the client answered', 'ደንበኛው የመለሱት')} text={p.responseNote} /><Text title={L('Shifts', 'ፈረቃ')} text={p.shiftNote} /><Text title={L('Note for the client', 'ለደንበኛው ማስታወሻ')} text={p.notes} /><Text title={L('Payment', 'ክፍያ')} text={p.paymentTerms} /><Text title={L('Terms', 'ውሎች')} text={p.terms} /><Text title={L('Only for us (not printed)', 'ለእኛ ብቻ (አይታተምም)')} text={p.internalNotes} /></Section>}</div>
+      <div className="space-y-5"><Section title={L('Client', 'ደንበኛ')}><Facts rows={[[L('Name', 'ስም'), company?.name], ['TIN', company?.tin], [L('Site', 'ሳይት'), site?.siteName], [L('Phone', 'ስልክ'), company?.primaryPhone], [L('Email', 'ኢሜይል'), company?.primaryEmail]]} /></Section>
+        <Section title={L('Dates and terms', 'ቀኖች እና ውሎች')}><Facts rows={[[L('Date', 'ቀን'), fmtDate(p.issueDate)], [L('Valid until', 'የሚያገለግልበት'), fmtDate(p.validityDate)], [L('Length', 'ርዝመት'), p.contractMonths ? L(`${p.contractMonths} months`, `${p.contractMonths} ወራት`) : ''], [L('Start', 'መጀመሪያ'), p.startDate ? fmtDate(p.startDate) : ''], [L('Billing', 'አከፋፈል'), p.billing && p.billing !== 'MONTHLY' ? BILLING_LABELS[p.billing] : ''], [L('Exchange rate', 'የምንዛሪ ተመን'), cur !== 'ETB' ? `1 ${cur} = ${p.exchangeRate} ETB` : '']]} /></Section>
+        {['ISSUED', 'ACCEPTED'].includes(s) && <Section title={L('Did the client get it?', 'ደንበኛው አግኝተዋል?')} action={status && <Button size="sm" variant="outline" onClick={() => setModal('delivery')}><Truck className="w-3.5 h-3.5" />{L('Write down', 'መዝግብ')}</Button>}>{p.deliveries?.length ? <ul className="space-y-2 text-sm">{p.deliveries.map((x, i) => <li key={i}><p className="text-ink">{x.emailId ? L('Email, sent by this system', 'ኢሜይል፣ በዚህ ሲስተም የተላከ') : b(METHODS[x.method as keyof typeof METHODS])} · {fmtDate(x.at)}</p><p className="text-xs text-muted">{[x.to, x.note, personName(x.by)].filter(Boolean).join(' · ')}</p></li>)}</ul> : <p className="text-sm text-muted">{L('Nothing written down yet.', 'ገና የተመዘገበ የለም።')}</p>}{s === 'ISSUED' && p.followUpAt && <p className="mt-3 text-sm text-ink">{L('Ask for an answer on', 'መልስ የሚጠየቅበት')} {fmtDate(p.followUpAt)}</p>}{d && may('crm.write') && <button className="mt-2 inline-flex items-center gap-1 text-sm text-primary-600" onClick={() => withDeal('task')}><CalendarPlus className="w-3.5 h-3.5" />{L('Plan a follow-up task', 'የክትትል ተግባር አቅድ')}</button>}</Section>}
+        {(p.versions?.length ?? 0) > 1 && <Section title={L('Versions', 'ቅጂዎች')}><ul className="-mx-2">{p.versions!.map((x) => <li key={x._id}><Link to={`/marketing/proformas/${x._id}`} className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm hover:bg-surface-hover ${x._id === p._id ? 'font-semibold text-ink' : 'text-ink'}`}><span className="flex-1 truncate">{x.number}</span><Badge of={PROFORMA} value={x.status} /></Link></li>)}</ul></Section>}<Section title={L('Who did what', 'ማን ምን አደረገ')}><Facts rows={people} /></Section>
+        {status && ['DRAFT', 'REVIEW', 'APPROVED', 'ISSUED', 'ACCEPTED', 'EXPIRED'].includes(s) && <button className="inline-flex items-center gap-1 text-xs text-muted hover:text-danger-text" onClick={() => ask.open({ title: L(`Cancel ${p.number}?`, `${p.number} ይሰረዝ?`), text: L('It stays in the list as cancelled. The number is not used again.', 'በዝርዝሩ ውስጥ እንደተሰረዘ ይቆያል። ቁጥሩ እንደገና አይጠቀምም።'), reason: L('Why?', 'ለምን?'), optional: true, ok: L('Cancel the proforma', 'ፕሮፎርማውን ሰርዝ'), danger: true, go: (note) => set('CANCELLED', note), done: () => after() })}><Ban className="w-3.5 h-3.5" />{L('Cancel this proforma', 'ይህን ፕሮፎርማ ሰርዝ')}</button>}</div></div>
+    {modal === 'delivery' && <DeliveryModal p={p} onClose={() => setModal('')} onDone={() => after(L('Written down.', 'ተመዝግቧል።'))} />}{modal === 'mail' && side && <MailModal setup={side.setup} account={side.account} contacts={side.contacts} deal={d} proforma={p} start={{ contactId: d?.contactId, subject: L(`Proforma ${p.number}`, `ፕሮፎርማ ${p.number}`) }} onClose={() => setModal('')} onDone={after} />}{modal === 'task' && side && <TaskModal setup={side.setup} links={{ accountId: d!.accountId, dealId: d!._id, proformaId: p._id }} start={L(`Ask for an answer to ${p.number}`, `የ${p.number}ን መልስ ጠይቅ`)} onClose={() => setModal('')} onSaved={() => after(L('The task is planned.', 'ተግባሩ ታቅዷል።'))} />}{ask.box}</div>;
 }

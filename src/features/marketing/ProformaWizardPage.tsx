@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Plus, Trash2, Printer, Save, Send, Check } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { Select } from '../../components/ui/Select';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { DateInput } from '../../components/ui/CalendarDate';
 import { marketing, apiError } from './api';
 import { useCan } from '../../stores/authStore';
 import { printProforma } from './proformaDocument';
 import {
+  asCompany,
+  asSite,
+  BILLING_LABELS,
   GENDER_LABELS,
   SHIFT_LABELS,
   STATUS_CLASSES,
@@ -29,6 +33,10 @@ interface LineRow {
 
 const STEPS = ['Client & Site', 'Services', 'Review & Issue'];
 const VAT_RATE = 0.15;
+/** The same rounding as the server, so the page never shows another cent. */
+const round2 = (n: number) => { if (!Number.isFinite(n)) return 0; if (Number.isInteger(n)) return n; const r = Number(`${Math.round(Number(`${n}e2`))}e-2`); return Number.isFinite(r) ? r : Math.round(n * 100) / 100; };
+const day = (d?: string | null) => { if (!d) return ''; const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+interface ChargeRow { name: string; amount: string; vatApplicable: boolean }
 
 const describe = (pattern: string) =>
   pattern === 'CONTINUOUS_24_48'
@@ -39,6 +47,7 @@ const describe = (pattern: string) =>
 
 export default function ProformaWizardPage() {
   const navigate = useNavigate();
+  const { id: editId } = useParams();
   const mayIssue = useCan()('proforma.issue');
 
   const [step, setStep] = useState(1);
@@ -51,7 +60,15 @@ export default function ProformaWizardPage() {
   const [companyId, setCompanyId] = useState('');
   const [siteId, setSiteId] = useState('');
   const [lines, setLines] = useState<LineRow[]>([{ roleId: '', postsPerDay: '1', unitRate: '' }]);
-  const [validityDays, setValidityDays] = useState('15');
+  const [validityDays, setValidityDays] = useState('');
+  const [currency, setCurrency] = useState('ETB');
+  const [exchangeRate, setExchangeRate] = useState('');
+  const [charges, setCharges] = useState<ChargeRow[]>([]);
+  const [discount, setDiscount] = useState({ type: 'NONE', value: '', reason: '' });
+  const [terms, setTerms] = useState({ contractMonths: '', startDate: '', billing: 'MONTHLY', paymentTerms: '', terms: '', internalNotes: '' });
+  /** Terms left empty on a new proforma are filled in by the server from CRM settings. */
+  const [termsTouched, setTermsTouched] = useState<Record<string, boolean>>({});
+  const [editing, setEditing] = useState<Proforma | null>(null);
   const [shiftNote, setShiftNote] = useState('');
   const [noteEdited, setNoteEdited] = useState(false);
   const [notes, setNotes] = useState('');
@@ -66,15 +83,35 @@ export default function ProformaWizardPage() {
           marketing.companies.list({ status: 'ACTIVE', limit: 100 }),
           marketing.roles.list({ activeOnly: 'true' }),
         ]);
-        setCompanies(companyResult.data);
         setRoles(roleResult.data);
+        const list = companyResult.data;
+        if (editId) {
+          const p = await marketing.proformas.get(editId);
+          if (p.status !== 'DRAFT') { navigate(`/marketing/proformas/${editId}`, { replace: true }); return; }
+          const c = asCompany(p.companyId);
+          if (c && !list.some((x) => x._id === c._id)) list.unshift(c);
+          setEditing(p);
+          setCompanyId(c?._id ?? String(p.companyId));
+          setSiteId(asSite(p.siteId)?._id ?? String(p.siteId));
+          setLines(p.items.map((i) => ({ roleId: String(i.roleId), postsPerDay: String(i.postsPerDay), unitRate: String(i.unitRate) })));
+          setValidityDays(String(p.validityDays));
+          setCurrency(p.currency || 'ETB');
+          setExchangeRate(p.currency && p.currency !== 'ETB' ? String(p.exchangeRate) : '');
+          setCharges((p.oneTimeCharges ?? []).map((x) => ({ name: x.name, amount: String(x.amount), vatApplicable: x.vatApplicable })));
+          setDiscount({ type: p.discount?.type ?? 'NONE', value: p.discount?.value ? String(p.discount.value) : '', reason: p.discount?.reason ?? '' });
+          setTerms({ contractMonths: p.contractMonths ? String(p.contractMonths) : '', startDate: day(p.startDate), billing: p.billing || 'MONTHLY', paymentTerms: p.paymentTerms ?? '', terms: p.terms ?? '', internalNotes: p.internalNotes ?? '' });
+          setTermsTouched({ paymentTerms: true, terms: true });
+          setShiftNote(p.shiftNote); setNoteEdited(true); setNotes(p.notes);
+          setDeliveryEmailPdf(p.deliveryEmailPdf); setDeliveryHardCopy(p.deliveryHardCopy);
+        }
+        setCompanies(list);
       } catch (e) {
         setError(apiError(e));
       } finally {
         setLoading(false);
       }
     })();
-  }, []);
+  }, [editId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!companyId) {
@@ -95,33 +132,36 @@ export default function ProformaWizardPage() {
   const company = useMemo(() => companies.find((c) => c._id === companyId) ?? null, [companies, companyId]);
   const site = useMemo(() => sites.find((s) => s._id === siteId) ?? null, [sites, siteId]);
 
-  /** Priced lines: headcount = posts/day × role multiplier (never typed by the user). */
-  const priced = useMemo(() => {
-    return lines
-      .map((line) => {
-        const role = roles.find((r) => r._id === line.roleId);
-        if (!role) return null;
-        const posts = Number(line.postsPerDay) || 0;
-        const rate = line.unitRate === '' ? role.defaultMonthlyRate : Number(line.unitRate) || 0;
-        const headcount = posts * (role.multiplier || 0);
-        return {
-          role,
-          postsPerDay: posts,
-          unitRate: rate,
-          totalHeadcount: Number(headcount.toFixed(2)),
-          lineTotal: Number((headcount * rate).toFixed(2)),
-          vatApplicable: role.vatApplicable,
-        };
-      })
-      .filter((row): row is NonNullable<typeof row> => row !== null);
-  }, [lines, roles]);
+  /** The catalogue is in birr; in another currency its price is converted at the rate typed here. */
+  const fx = currency === 'ETB' ? 1 : Number(exchangeRate) || 0;
+  const listRate = useCallback((role: ServiceRole) => (fx === 1 ? role.defaultMonthlyRate : fx > 1 ? round2(role.defaultMonthlyRate / fx) : 0), [fx]);
+  const money = (n: number) => fmtMoney(n, currency);
+  /** One entry per line, in the same order. Headcount = posts/day × role multiplier (never typed by the user). */
+  const rowsPriced = useMemo(() => {
+    return lines.map((line) => {
+      const role = roles.find((r) => r._id === line.roleId);
+      if (!role) return null;
+      const posts = Number(line.postsPerDay) || 0;
+      const rate = line.unitRate === '' || !role.allowRateOverride ? listRate(role) : Number(line.unitRate) || 0;
+      const headcount = round2(posts * (role.multiplier || 0));
+      return { role, postsPerDay: posts, unitRate: rate, totalHeadcount: headcount, lineTotal: round2(headcount * rate), vatApplicable: role.vatApplicable };
+    });
+  }, [lines, roles, listRate]);
+  const priced = useMemo(() => rowsPriced.filter((row): row is NonNullable<typeof row> => row !== null), [rowsPriced]);
 
   const totals = useMemo(() => {
-    const subtotal = Number(priced.reduce((s, p) => s + p.lineTotal, 0).toFixed(2));
-    const vatBase = priced.reduce((s, p) => s + (p.vatApplicable ? p.lineTotal : 0), 0);
-    const vatAmount = Number((vatBase * VAT_RATE).toFixed(2));
-    return { subtotal, vatAmount, grandTotal: Number((subtotal + vatAmount).toFixed(2)) };
-  }, [priced]);
+    const subtotal = round2(priced.reduce((s, p) => s + p.lineTotal, 0));
+    const vatBase = round2(priced.reduce((s, p) => s + (p.vatApplicable ? p.lineTotal : 0), 0));
+    const typed = Number(discount.value) || 0;
+    const discountAmount = discount.type === 'PERCENT' ? round2((subtotal * typed) / 100) : discount.type === 'AMOUNT' ? round2(typed) : 0;
+    const off = Math.min(discountAmount, subtotal);
+    const vatAmount = round2(vatBase * (subtotal > 0 ? 1 - off / subtotal : 1) * VAT_RATE);
+    const oneTimeSubtotal = round2(charges.reduce((s, c) => s + (Number(c.amount) || 0), 0));
+    const oneTimeVat = round2(charges.reduce((s, c) => s + (c.vatApplicable ? Number(c.amount) || 0 : 0), 0) * VAT_RATE);
+    return { subtotal, discountAmount, vatAmount, grandTotal: round2(subtotal - off + vatAmount), oneTimeSubtotal, oneTimeVat, oneTimeTotal: round2(oneTimeSubtotal + oneTimeVat) };
+  }, [priced, discount, charges]);
+  const discountOn = discount.type !== 'NONE' && Number(discount.value) > 0;
+  const pickCurrency = (next: string) => { setCurrency(next); setExchangeRate(''); setLines((rows) => rows.map((r) => ({ ...r, unitRate: '' }))); };
 
   const generatedNote = useMemo(() => {
     if (!priced.length) return '';
@@ -148,7 +188,7 @@ export default function ProformaWizardPage() {
 
   const chooseRole = (index: number, roleId: string) => {
     const role = roles.find((r) => r._id === roleId);
-    setLine(index, { roleId, unitRate: role ? String(role.defaultMonthlyRate) : '' });
+    setLine(index, { roleId, unitRate: role ? String(listRate(role) || '') : '' });
   };
 
   const addLine = () => setLines((rows) => [...rows, { roleId: '', postsPerDay: '1', unitRate: '' }]);
@@ -156,9 +196,9 @@ export default function ProformaWizardPage() {
 
   const canProceed = useCallback(() => {
     if (step === 1) return !!(companyId && siteId);
-    if (step === 2) return priced.length > 0 && priced.every((p) => p.postsPerDay > 0);
+    if (step === 2) return priced.length > 0 && priced.every((p) => p.postsPerDay > 0) && fx > 0 && (!discountOn || !!discount.reason.trim()) && totals.discountAmount <= totals.subtotal && charges.every((c) => c.name.trim() && c.amount !== '');
     return true;
-  }, [step, companyId, siteId, priced]);
+  }, [step, companyId, siteId, priced, fx, discountOn, discount, totals, charges]);
 
   const buildItems = (): ProformaItem[] =>
     priced.map((p) => ({
@@ -180,22 +220,40 @@ export default function ProformaWizardPage() {
     setBusy(issueNow ? 'issue' : 'draft');
     setError('');
     try {
-      const created = await marketing.proformas.create({
+      const body = {
         companyId,
         siteId,
+        currency,
+        exchangeRate: currency === 'ETB' ? 1 : Number(exchangeRate),
+        oneTimeCharges: charges.map((c) => ({ name: c.name, amount: Number(c.amount), vatApplicable: c.vatApplicable })),
+        discount: discountOn ? { type: discount.type, value: Number(discount.value), reason: discount.reason } : { type: 'NONE' },
+        contractMonths: terms.contractMonths ? Number(terms.contractMonths) : null,
+        startDate: terms.startDate || null,
+        billing: terms.billing,
+        internalNotes: terms.internalNotes,
+        ...(termsTouched.paymentTerms ? { paymentTerms: terms.paymentTerms } : {}),
+        ...(termsTouched.terms ? { terms: terms.terms } : {}),
         items: priced.map((p) => ({
           roleId: p.role._id,
           postsPerDay: p.postsPerDay,
           unitRate: p.unitRate,
         })),
-        validityDays: Number(validityDays) || 15,
+        validityDays: validityDays ? Number(validityDays) : undefined,
         shiftNote,
         notes,
         deliveryEmailPdf,
         deliveryHardCopy,
-      });
-      if (issueNow) await marketing.proformas.issue(created._id);
-      navigate(`/marketing/proformas/${created._id}`);
+      };
+      const saved = editing ? await marketing.proformas.update(editing._id, body) : await marketing.proformas.create(body);
+      if (issueNow) {
+        try {
+          await marketing.proformas.issue(saved._id);
+        } catch (e) {
+          // The draft is safe. Say so, instead of leaving a form that would save it a second time.
+          window.alert(`${saved.number} was saved as a draft, but not issued: ${apiError(e)}`);
+        }
+      }
+      navigate(`/marketing/proformas/${saved._id}`);
     } catch (e) {
       setError(apiError(e));
     } finally {
@@ -205,14 +263,29 @@ export default function ProformaWizardPage() {
 
   const preview = () => {
     if (!company || !site) return;
-    const validityDate = new Date(Date.now() + (Number(validityDays) || 15) * 86400000).toISOString();
+    const issueDate = editing ? new Date(editing.issueDate) : new Date();
+    const days = Number(validityDays) || 0;
+    const validityDate = days ? new Date(issueDate.getTime() + days * 86400000).toISOString() : '';
     const draft: Proforma = {
       _id: 'preview',
-      number: 'PREVIEW',
+      number: editing?.number ?? 'PREVIEW',
       companyId: company,
       siteId: site,
-      issueDate: new Date().toISOString(),
-      validityDays: Number(validityDays) || 15,
+      issueDate: issueDate.toISOString(),
+      validityDays: days,
+      currency,
+      exchangeRate: fx,
+      billing: terms.billing,
+      oneTimeCharges: charges.map((c) => ({ name: c.name, amount: Number(c.amount) || 0, vatApplicable: c.vatApplicable })),
+      oneTimeSubtotal: totals.oneTimeSubtotal,
+      oneTimeVat: totals.oneTimeVat,
+      oneTimeTotal: totals.oneTimeTotal,
+      discount: discountOn ? { type: discount.type as 'PERCENT' | 'AMOUNT', value: Number(discount.value), reason: discount.reason } : undefined,
+      discountAmount: totals.discountAmount,
+      paymentTerms: terms.paymentTerms,
+      terms: terms.terms,
+      contractMonths: Number(terms.contractMonths) || null,
+      startDate: terms.startDate || null,
       validityDate,
       status: 'DRAFT',
       items: buildItems(),
@@ -233,11 +306,11 @@ export default function ProformaWizardPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
       <PageHeader
-        title="Issue New Proforma"
-        subtitle="Price guard services from the role catalog and send a numbered quotation."
-        breadcrumbs={[{ label: 'Proformas', path: '/marketing/proformas' }, { label: 'New' }]}
+        title={editing ? `Edit ${editing.number}` : 'New proforma'}
+        subtitle="Price guard services from the role catalog. Issuing locks the document."
+        breadcrumbs={[{ label: 'Proformas', path: '/marketing/proformas' }, { label: editing ? editing.number : 'New' }]}
         action={
-          <Link to="/marketing/proformas">
+          <Link to={editing ? `/marketing/proformas/${editing._id}` : '/marketing/proformas'}>
             <Button variant="outline"><ArrowLeft className="w-4 h-4" /> Back</Button>
           </Link>
         }
@@ -368,7 +441,7 @@ export default function ProformaWizardPage() {
                     <th className="px-3 py-2 font-semibold text-center">Posts/day</th>
                     <th className="px-3 py-2 font-semibold text-center">Multiplier</th>
                     <th className="px-3 py-2 font-semibold text-center">Headcount</th>
-                    <th className="px-3 py-2 font-semibold text-right">Rate (ETB)</th>
+                    <th className="px-3 py-2 font-semibold text-right">Rate ({currency})</th>
                     <th className="px-3 py-2 font-semibold text-right">Line total</th>
                     <th className="px-3 py-2" />
                   </tr>
@@ -376,7 +449,7 @@ export default function ProformaWizardPage() {
                 <tbody>
                   {lines.map((line, index) => {
                     const role = roles.find((r) => r._id === line.roleId);
-                    const pricedRow = priced.find((p) => p.role._id === line.roleId);
+                    const pricedRow = rowsPriced[index];
                     return (
                       <tr key={index} className="border-b border-line last:border-0">
                         <td className="px-3 py-2 min-w-[210px]">
@@ -417,14 +490,16 @@ export default function ProformaWizardPage() {
                             min={0}
                             step="0.01"
                             className="v-input text-right"
-                            value={line.unitRate}
+                            value={role && !role.allowRateOverride ? String(listRate(role)) : line.unitRate}
+                            placeholder={role ? String(listRate(role)) : undefined}
+                            aria-label="Rate"
                             disabled={!!role && !role.allowRateOverride}
                             title={role && !role.allowRateOverride ? 'This role has a fixed rate' : undefined}
                             onChange={(e) => setLine(index, { unitRate: e.target.value })}
                           />
                         </td>
                         <td className="px-3 py-2 text-right font-medium text-ink">
-                          {pricedRow ? fmtMoney(pricedRow.lineTotal) : '—'}
+                          {pricedRow ? money(pricedRow.lineTotal) : '—'}
                         </td>
                         <td className="px-3 py-2 text-right">
                           <button
@@ -443,25 +518,61 @@ export default function ProformaWizardPage() {
             </div>
           </div>
 
-          <div className="bg-surface border border-line rounded-2xl p-5 h-fit lg:sticky lg:top-4">
+          <div className="bg-surface border border-line rounded-2xl p-5 h-fit lg:sticky lg:top-4 lg:row-span-2">
             <h3 className="text-xs uppercase tracking-wide text-muted mb-3">Summary</h3>
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between"><span className="text-muted">Subtotal</span><span className="text-ink">{fmtMoney(totals.subtotal)}</span></div>
-              <div className="flex justify-between"><span className="text-muted">VAT 15%</span><span className="text-ink">{fmtMoney(totals.vatAmount)}</span></div>
-              <div className="flex justify-between border-t border-line pt-2 text-base font-semibold">
-                <span className="text-ink">Grand total</span>
-                <span className="text-[#0A2540] dark:text-white">{fmtMoney(totals.grandTotal)}</span>
-              </div>
-            </div>
-            <div className="mt-4">
+            <TotalsBox totals={totals} money={money} charges={charges.length > 0} />
+            <div className="mt-4 space-y-4">
               <FormField
-                label="Validity (days)"
+                label="Valid for (days)"
                 type="number"
                 min={1}
                 max={365}
+                placeholder="Usual time from CRM settings"
                 value={validityDays}
                 onChange={(e) => setValidityDays(e.target.value)}
               />
+              <Select label="Currency" value={currency} onChange={(e) => pickCurrency(e.target.value)}>
+                {['ETB', 'USD', 'EUR'].map((c) => <option key={c}>{c}</option>)}
+              </Select>
+              {currency !== 'ETB' && (
+                <FormField label={`Birr for 1 ${currency}`} required type="number" min={1} step="0.01" value={exchangeRate} onChange={(e) => setExchangeRate(e.target.value)} />
+              )}
+            </div>
+          </div>
+
+          <div className="lg:col-span-3 grid md:grid-cols-2 gap-4">
+            <div className="bg-surface border border-line rounded-2xl p-5">
+              <div className="flex items-center justify-between mb-2">
+                <h2 className="text-sm font-semibold text-ink">Paid once</h2>
+                <Button size="sm" variant="outline" onClick={() => setCharges((c) => [...c, { name: '', amount: '', vatApplicable: true }])}><Plus className="w-3.5 h-3.5" /> Add a charge</Button>
+              </div>
+              {!charges.length && <p className="text-xs text-muted">Installation, equipment, training and the like. Kept apart from the monthly price.</p>}
+              <div className="space-y-2">
+                {charges.map((c, i) => (
+                  <div key={i} className="grid grid-cols-[1fr_110px_28px] gap-2 items-start">
+                    <div>
+                      <input className="v-input !py-2" aria-label="What for" placeholder="What for" value={c.name} onChange={(e) => setCharges((r) => r.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+                      <label className="mt-1 flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={c.vatApplicable} onChange={(e) => setCharges((r) => r.map((x, j) => (j === i ? { ...x, vatApplicable: e.target.checked } : x)))} /> VAT 15%</label>
+                    </div>
+                    <input className="v-input !py-2 text-right" type="number" min={0} step="0.01" aria-label="Amount" placeholder="0.00" value={c.amount} onChange={(e) => setCharges((r) => r.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
+                    <button className="h-9 text-muted hover:text-red-600" aria-label="Remove this charge" onClick={() => setCharges((r) => r.filter((_, j) => j !== i))}><Trash2 className="w-4 h-4" /></button>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="bg-surface border border-line rounded-2xl p-5">
+              <h2 className="text-sm font-semibold text-ink mb-2">Discount on the monthly price</h2>
+              <div className="grid grid-cols-2 gap-2">
+                <select className="v-input !py-2" aria-label="Kind of discount" value={discount.type} onChange={(e) => setDiscount({ ...discount, type: e.target.value })}>
+                  <option value="NONE">No discount</option>
+                  <option value="PERCENT">Percent</option>
+                  <option value="AMOUNT">Amount ({currency})</option>
+                </select>
+                {discount.type !== 'NONE' && <input className="v-input !py-2 text-right" type="number" min={0} max={discount.type === 'PERCENT' ? 100 : undefined} step="0.01" aria-label="Discount" value={discount.value} onChange={(e) => setDiscount({ ...discount, value: e.target.value })} />}
+              </div>
+              {discount.type !== 'NONE' && <input className="v-input !py-2 mt-2" maxLength={300} placeholder="Why this discount is given (required, not printed)" aria-label="Reason for the discount" value={discount.reason} onChange={(e) => setDiscount({ ...discount, reason: e.target.value })} />}
+              {totals.discountAmount > totals.subtotal && <p className="mt-2 text-xs text-red-600">The discount is larger than the monthly total.</p>}
+              <p className="mt-2 text-xs text-muted">CRM settings decide whether a discount needs approval before the proforma can be issued.</p>
             </div>
           </div>
         </div>
@@ -475,22 +586,35 @@ export default function ProformaWizardPage() {
               <div className="text-sm text-muted">
                 <div className="text-ink font-medium">{company?.name}</div>
                 <div>{site?.siteName}{site?.city ? ` — ${site.city}` : ''}</div>
-                <div className="mt-1">Validity: {validityDays} days · VAT 15% on applicable roles</div>
+                <div className="mt-1">{validityDays ? `Valid for ${validityDays} days` : 'Valid for the usual time from CRM settings'} · VAT 15% on applicable services{currency !== 'ETB' ? ` · 1 ${currency} = ${exchangeRate} ETB` : ''}</div>
               </div>
               <div className="mt-4 divide-y divide-line">
-                {priced.map((p) => (
-                  <div key={p.role._id} className="flex justify-between py-2 text-sm">
+                {priced.map((p, i) => (
+                  <div key={`${p.role._id}${i}`} className="flex justify-between py-2 text-sm">
                     <span className="text-ink">
                       {p.role.roleName}
                       <span className="text-muted"> · {p.postsPerDay}/day × {p.role.multiplier}</span>
                     </span>
-                    <span className="text-muted">{p.totalHeadcount} staff · <span className="text-ink">{fmtMoney(p.lineTotal)}</span></span>
+                    <span className="text-muted">{p.totalHeadcount} staff · <span className="text-ink">{money(p.lineTotal)}</span></span>
                   </div>
                 ))}
               </div>
-              <div className="mt-3 flex justify-between text-sm font-semibold border-t border-line pt-3">
-                <span>Grand total</span>
-                <span>{fmtMoney(totals.grandTotal)}</span>
+              {charges.map((c, i) => (
+                <div key={i} className="flex justify-between py-2 text-sm border-t border-line"><span className="text-ink">{c.name}<span className="text-muted"> · once</span></span><span className="text-ink">{money(Number(c.amount) || 0)}</span></div>
+              ))}
+            </div>
+
+            <div className="bg-surface border border-line rounded-2xl p-5 grid sm:grid-cols-2 gap-4">
+              <h2 className="sm:col-span-2 text-sm font-semibold text-ink">Terms</h2>
+              <FormField label="Length of the agreement (months)" type="number" min={1} max={120} value={terms.contractMonths} onChange={(e) => setTerms({ ...terms, contractMonths: e.target.value })} />
+              <DateInput label="Planned start" value={terms.startDate} onChange={(v: string) => setTerms({ ...terms, startDate: v })} />
+              <Select label="Billing" value={terms.billing} onChange={(e) => setTerms({ ...terms, billing: e.target.value })}>
+                {Object.entries(BILLING_LABELS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+              </Select>
+              <FormField label="Payment terms" placeholder={editing ? '' : 'Usual text from CRM settings'} value={terms.paymentTerms} onChange={(e) => { setTerms({ ...terms, paymentTerms: e.target.value }); setTermsTouched({ ...termsTouched, paymentTerms: true }); }} />
+              <div className="sm:col-span-2">
+                <label className="v-label" htmlFor="pf-terms">Other terms (printed, one per line)</label>
+                <textarea id="pf-terms" className="v-input h-20" placeholder={editing ? '' : 'Usual text from CRM settings'} value={terms.terms} onChange={(e) => { setTerms({ ...terms, terms: e.target.value }); setTermsTouched({ ...termsTouched, terms: true }); }} />
               </div>
             </div>
 
@@ -508,19 +632,24 @@ export default function ProformaWizardPage() {
                 <label className="v-label">Additional notes (visible to the client)</label>
                 <textarea className="v-input h-20" value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
+              <div className="mt-3">
+                <label className="v-label">Internal notes (never printed)</label>
+                <textarea className="v-input h-16" value={terms.internalNotes} onChange={(e) => setTerms({ ...terms, internalNotes: e.target.value })} />
+              </div>
             </div>
           </div>
 
           <div className="space-y-4">
             <div className="bg-surface border border-line rounded-2xl p-5">
-              <h3 className="text-xs uppercase tracking-wide text-muted mb-3">Delivery</h3>
+              <h3 className="text-xs uppercase tracking-wide text-muted mb-1">How the client wants it</h3>
+              <p className="text-xs text-muted mb-3">Printed on the document. Nothing is sent from here: send it from its page after issuing.</p>
               <label className="flex items-center gap-2 text-sm text-ink mb-2">
                 <input type="checkbox" checked={deliveryEmailPdf} onChange={(e) => setDeliveryEmailPdf(e.target.checked)} />
-                Email PDF to selected contacts
+                PDF by email
               </label>
               <label className="flex items-center gap-2 text-sm text-ink">
                 <input type="checkbox" checked={deliveryHardCopy} onChange={(e) => setDeliveryHardCopy(e.target.checked)} />
-                Mark for hard copy
+                Signed hard copy
               </label>
               <Button variant="outline" className="w-full mt-4" onClick={preview}>
                 <Printer className="w-4 h-4" /> Preview / Print
@@ -528,11 +657,7 @@ export default function ProformaWizardPage() {
             </div>
             <div className="bg-surface border border-line rounded-2xl p-5">
               <h3 className="text-xs uppercase tracking-wide text-muted mb-2">Totals</h3>
-              <div className="space-y-1 text-sm">
-                <div className="flex justify-between"><span className="text-muted">Subtotal</span><span>{fmtMoney(totals.subtotal)}</span></div>
-                <div className="flex justify-between"><span className="text-muted">VAT 15%</span><span>{fmtMoney(totals.vatAmount)}</span></div>
-                <div className="flex justify-between font-semibold border-t border-line pt-2"><span>Grand total</span><span>{fmtMoney(totals.grandTotal)}</span></div>
-              </div>
+              <TotalsBox totals={totals} money={money} charges={charges.length > 0} />
             </div>
           </div>
         </div>
@@ -566,6 +691,26 @@ export default function ProformaWizardPage() {
         Status preview: <span className={`inline-flex items-center rounded-full border px-2 py-0.5 ${STATUS_CLASSES.DRAFT}`}>Draft</span>{' '}
         — issuing locks the document and assigns a PF/VGT number.
       </div>
+    </div>
+  );
+}
+
+function TotalsBox({ totals, money, charges }: { totals: { subtotal: number; discountAmount: number; vatAmount: number; grandTotal: number; oneTimeSubtotal: number; oneTimeVat: number; oneTimeTotal: number }; money: (n: number) => string; charges: boolean }) {
+  const row = (name: string, value: string, strong = false) => (
+    <div className={`flex justify-between ${strong ? 'border-t border-line pt-2 font-semibold text-ink' : ''}`}>
+      <span className={strong ? '' : 'text-muted'}>{name}</span>
+      <span className="text-ink">{value}</span>
+    </div>
+  );
+  return (
+    <div className="space-y-1.5 text-sm">
+      {row('Subtotal', money(totals.subtotal))}
+      {totals.discountAmount > 0 && row('Discount', `− ${money(totals.discountAmount)}`)}
+      {row('VAT 15%', money(totals.vatAmount))}
+      {row(charges ? 'Every month' : 'Grand total', money(totals.grandTotal), true)}
+      {charges && row('Paid once, before VAT', money(totals.oneTimeSubtotal))}
+      {charges && row('VAT 15%', money(totals.oneTimeVat))}
+      {charges && row('Paid once', money(totals.oneTimeTotal), true)}
     </div>
   );
 }

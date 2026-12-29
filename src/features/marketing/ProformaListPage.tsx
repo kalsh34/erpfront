@@ -1,195 +1,27 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { FileText, Plus, Search, RefreshCw, Printer, Send, Eye } from 'lucide-react';
-import { PageHeader } from '../../components/ui/PageHeader';
+import { useNavigate, Link } from 'react-router-dom';
+import { FileText, Plus, Printer } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import { EmptyState } from '../../components/ui/EmptyState';
-import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { useCalendar } from '../../components/ui/CalendarDate';
 import { useCan } from '../../stores/authStore';
-import { marketing, apiError } from './api';
+import { PROFORMA, useBi, useL } from '../crm/crm';
+import { Badge } from '../crm/blocks';
+import { Chip, PAGE } from '../crm/parts';
+import { Head, List, pairs, Params } from '../crm/table';
+import { marketing } from './api';
 import { printProforma } from './proformaDocument';
-import {
-  PROFORMA_STATUSES,
-  STATUS_CLASSES,
-  STATUS_LABELS,
-  asCompany,
-  asSite,
-  fmtDate,
-  fmtMoney,
-  type Proforma,
-} from './types';
+import { asCompany, asSite, fmtDate, fmtMoney, type Proforma } from './types';
+
+/** Issued, but its last valid day has passed: shown as expired, the way the server counts it. */
+export const isPast = (p: Proforma) => p.status === 'ISSUED' && new Date(p.validityDate) < new Date(new Date().setHours(0, 0, 0, 0));
 
 export default function ProformaListPage() {
-  useCalendar();
-  const may = useCan();
-  const canDraft = may('proforma.write');
-  const canIssue = may('proforma.issue');
-
-  const [rows, setRows] = useState<Proforma[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('ALL');
-  const [busyId, setBusyId] = useState('');
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const result = await marketing.proformas.list({ search: search || undefined, status, limit: 100 });
-      setRows(result.data);
-    } catch (e) {
-      setError(apiError(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [search, status]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const issue = async (proforma: Proforma) => {
-    if (!window.confirm(`Issue ${proforma.number}? The document becomes read-only once issued.`)) return;
-    setBusyId(proforma._id);
-    setError('');
-    try {
-      await marketing.proformas.issue(proforma._id);
-      await load();
-    } catch (e) {
-      setError(apiError(e));
-    } finally {
-      setBusyId('');
-    }
-  };
-
-  return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
-      <PageHeader
-        title="Proformas"
-        subtitle="Quotations issued to registered companies, priced from the service role catalog."
-        action={
-          canDraft ? (
-            <Link to="/marketing/proformas/new">
-              <Button>
-                <Plus className="w-4 h-4" /> Issue New Proforma
-              </Button>
-            </Link>
-          ) : undefined
-        }
-      />
-
-      <div className="flex flex-col sm:flex-row gap-3 mb-4">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            className="v-input !pl-9"
-            placeholder="Search proforma number, role or notes…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <select className="v-input sm:w-48" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="ALL">All statuses</option>
-          {PROFORMA_STATUSES.map((s) => (
-            <option key={s} value={s}>{STATUS_LABELS[s]}</option>
-          ))}
-        </select>
-        <Button variant="outline" onClick={() => void load()}>
-          <RefreshCw className="w-4 h-4" /> Refresh
-        </Button>
-      </div>
-
-      {error && (
-        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
-      )}
-
-      <div className="bg-surface border border-line rounded-2xl overflow-hidden">
-        {loading ? (
-          <LoadingSpinner text="Loading proformas…" />
-        ) : rows.length === 0 ? (
-          <EmptyState
-            icon={<FileText className="w-7 h-7" />}
-            title="No proformas yet"
-            description="Register a company and its sites, then issue your first proforma."
-            action={
-              canDraft ? (
-                <Link to="/marketing/proformas/new">
-                  <Button><Plus className="w-4 h-4" /> Issue New Proforma</Button>
-                </Link>
-              ) : undefined
-            }
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="bg-canvas border-b border-line">
-                <tr className="text-left text-xs uppercase tracking-wide text-muted">
-                  <th className="px-4 py-3 font-semibold">Number</th>
-                  <th className="px-4 py-3 font-semibold">Client</th>
-                  <th className="px-4 py-3 font-semibold">Issued</th>
-                  <th className="px-4 py-3 font-semibold">Valid until</th>
-                  <th className="px-4 py-3 font-semibold text-right">Grand total</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 font-semibold text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => {
-                  const company = asCompany(row.companyId);
-                  const site = asSite(row.siteId);
-                  return (
-                    <tr key={row._id} className="border-b border-line last:border-0 hover:bg-canvas/60">
-                      <td className="px-4 py-3 font-mono text-xs text-ink">{row.number}</td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-ink">{company?.name ?? '—'}</div>
-                        <div className="text-xs text-muted">{site?.siteName ?? ''}</div>
-                      </td>
-                      <td className="px-4 py-3 text-muted">{fmtDate(row.issueDate)}</td>
-                      <td className="px-4 py-3 text-muted">{fmtDate(row.validityDate)}</td>
-                      <td className="px-4 py-3 text-right font-medium text-ink">{fmtMoney(row.grandTotal)}</td>
-                      <td className="px-4 py-3">
-                        <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${STATUS_CLASSES[row.status] ?? ''}`}>
-                          {STATUS_LABELS[row.status] ?? row.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-1">
-                          <Link
-                            to={`/marketing/proformas/${row._id}`}
-                            className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-canvas"
-                            title="Open proforma"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </Link>
-                          <button
-                            className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-canvas"
-                            title="Print / save as PDF"
-                            onClick={() => printProforma(row)}
-                          >
-                            <Printer className="w-4 h-4" />
-                          </button>
-                          {row.status === 'DRAFT' && canIssue && (
-                            <button
-                              className="p-1.5 rounded-lg text-muted hover:text-emerald-600 hover:bg-emerald-50 disabled:opacity-40"
-                              title="Issue proforma"
-                              disabled={busyId === row._id}
-                              onClick={() => void issue(row)}
-                            >
-                              <Send className="w-4 h-4" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  useCalendar(); const L = useL(); const b = useBi(); const may = useCan(); const nav = useNavigate(); const draft = may('proforma.write'); const crm = may('crm.read');
+  const load = async (p: Params) => { const r = await marketing.proformas.list({ ...p, limit: p.limit ?? 25 }); return { rows: r.data, total: r.pagination.total, page: r.pagination.page, pages: r.pagination.totalPages, size: r.pagination.limit }; };
+  const button = draft && <Button onClick={() => nav('/marketing/proformas/new')}><Plus className="w-4 h-4" />{L('New proforma', 'አዲስ ፕሮፎርማ')}</Button>;
+  return <div className={PAGE}><Head title={L('Proformas & quotations', 'ፕሮፎርማዎች እና ዋጋ ማቅረቢያዎች')} purpose={L('Prices offered to clients: who has one, who still has to answer, and which ones run out soon.', 'ለደንበኞች የቀረቡ ዋጋዎች፦ ማን እንደተቀበለ፣ ማን ገና እንዳልመለሰ እና የትኞቹ በቅርቡ ጊዜያቸው እንደሚያልፍ።')} help={[L('Making one from a deal is quickest: the guard posts and prices are filled in for you.', 'ከስምምነት ማዘጋጀት ፈጣኑ መንገድ ነው፦ የጥበቃ ቦታዎቹ እና ዋጋዎቹ ይሞላሉ።'), L('A draft can be changed. Once issued it is locked; to change it, make a new version. The old version stays as it was sent.', 'ረቂቅ መቀየር ይቻላል። ከወጣ በኋላ ይቆለፋል፤ ለመቀየር አዲስ ቅጂ ያዘጋጁ። የድሮው ቅጂ እንደተላከው ይቆያል።'), L('Totals here are a month, with VAT. Charges paid once are shown separately.', 'እዚህ ያሉ ድምሮች ወርሃዊ ከቫት ጋር ናቸው። አንድ ጊዜ የሚከፈሉ ለብቻ ይታያሉ።')]} action={button} />
+    <List<Proforma> page="/marketing/proformas" path="/marketing/proformas" load={load} saved={crm} exportAs={crm && may('crm.export') ? 'proformas' : undefined} link={(r) => `/marketing/proformas/${r._id}`} search={L('Number, client, TIN or service', 'ቁጥር፣ ደንበኛ፣ TIN ወይም አገልግሎት')} dates={L('Date of the proforma', 'የፕሮፎርማው ቀን')}
+      filters={[{ key: 'follow', name: L('To follow up', 'ክትትል የሚሹ'), first: true, options: [['FOLLOW_UP', L('Ask for an answer now', 'አሁን መልስ የሚጠየቅባቸው')], ['AWAITING', L('Waiting for an answer', 'መልስ የሚጠበቅባቸው')], ['EXPIRING', L('Running out soon', 'በቅርቡ ጊዜያቸው የሚያልፍ')], ['EXPIRED', L('Ran out without an answer', 'ያለ መልስ ጊዜያቸው ያለፈ')]] }, { key: 'status', name: L('Status', 'ሁኔታ'), first: true, options: pairs(PROFORMA, b) }]}
+      empty={{ icon: <FileText className="w-6 h-6" />, title: L('No proformas yet', 'ገና ፕሮፎርማ የለም'), text: L('Open a deal with guard posts and press Make one, or start here.', 'የጥበቃ ቦታዎች ያሉት ስምምነት ከፍተው "አዘጋጅ" ይጫኑ፣ ወይም ከዚህ ይጀምሩ።'), action: button }}
+      cols={[{ key: 'number', name: L('Number', 'ቁጥር'), show: (r) => <><span className="font-medium whitespace-nowrap">{r.number}</span>{!!r.deliveries?.length && <span className="block text-xs text-muted">{L('sent', 'ተልኳል')} {fmtDate(r.deliveries[r.deliveries.length - 1].at)}</span>}</> }, { key: 'client', name: L('Client', 'ደንበኛ'), show: (r) => <>{asCompany(r.companyId)?.name ?? '—'}<span className="block text-xs text-muted">{asSite(r.siteId)?.siteName}</span></> }, { key: 'issued', name: L('Date', 'ቀን'), sort: 'issued', show: (r) => fmtDate(r.issueDate) }, { key: 'valid', name: L('Valid until', 'የሚያገለግልበት'), sort: 'valid', show: (r) => <span className={isPast(r) ? 'text-danger-text font-medium' : ''}>{fmtDate(r.validityDate)}</span> }, { key: 'total', name: L('A month, with VAT', 'በወር ከቫት ጋር'), sort: 'total', right: true, show: (r) => <><b className="font-medium whitespace-nowrap">{fmtMoney(r.grandTotal, r.currency)}</b>{!!r.oneTimeTotal && <span className="block text-xs text-muted whitespace-nowrap">+ {fmtMoney(r.oneTimeTotal, r.currency)} {L('once', 'አንድ ጊዜ')}</span>}</> }, { key: 'status', name: L('Status', 'ሁኔታ'), sort: 'status', show: (r) => (isPast(r) ? <Chip tone="warn">{b(PROFORMA.EXPIRED.n)}</Chip> : <Badge of={PROFORMA} value={r.status} />) }, { key: 'follow', name: L('Ask again on', 'እንደገና የሚጠየቅበት'), sort: 'follow', show: (r) => r.status === 'ISSUED' && r.followUpAt ? <span className={new Date(r.followUpAt) < new Date() ? 'text-warning-text font-medium' : ''}>{fmtDate(r.followUpAt)}</span> : null }, { key: 'print', name: '', right: true, show: (r) => <button className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-canvas" aria-label={L(`Print ${r.number}`, `${r.number} አትም`)} title={L('Print or save as PDF', 'አትም ወይም እንደ PDF አስቀምጥ')} onClick={() => void marketing.proformas.get(r._id).then(printProforma)}><Printer className="w-4 h-4" /></button> }]} />
+    <p className="mt-4 text-xs text-muted">{L('Clients and services for proformas:', 'ለፕሮፎርማ ደንበኞች እና አገልግሎቶች፦')} <Link className="text-primary-600 hover:underline" to="/marketing/companies">{L('registered companies', 'የተመዘገቡ ድርጅቶች')}</Link> · <Link className="text-primary-600 hover:underline" to="/marketing/roles">{L('service catalogue', 'የአገልግሎት ዝርዝር')}</Link></p></div>;
 }

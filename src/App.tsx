@@ -51,7 +51,13 @@ import CrmTodayPage from './features/crm/TodayPage';
 import CrmPipelinePage from './features/crm/PipelinePage';
 import CrmDealPage from './features/crm/DealPage';
 import CrmClientsPage, { ClientPage as CrmClientPage } from './features/crm/ClientsPage';
-import CrmInsightsPage from './features/crm/InsightsPage';
+import CrmActivitiesPage, { HistoryPage as CrmHistoryPage } from './features/crm/ActivitiesPage';
+import CrmSurveysPage, { SurveyPage as CrmSurveyPage } from './features/crm/SurveysPage';
+import CrmTendersPage, { TenderPage as CrmTenderPage } from './features/crm/TendersPage';
+import CrmContractsPage, { ContractPage as CrmContractPage } from './features/crm/ContractsPage';
+import CrmEmailPage, { CampaignPage as CrmCampaignPage } from './features/crm/EmailPage';
+import CrmHandoversPage, { HandoverPage as CrmHandoverPage } from './features/crm/HandoverPage';
+import CrmReportsPage, { ReportPage as CrmReportPage } from './features/crm/ReportsPage';
 import CrmSettingsPage from './features/crm/SettingsPage';
 
 // Procurement / Purchase Module Pages
@@ -163,9 +169,10 @@ function AppLayout() {
           {/* Marketing — Proforma module: registered companies, role catalog, issuing */}
           <Route path="/marketing/companies" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.CEO]}><CompaniesPage /></ProtectedRoute>} />
           <Route path="/marketing/roles" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.CEO]}><ServiceRolesPage /></ProtectedRoute>} />
-          <Route path="/marketing/proformas" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.CEO]}><ProformaListPage /></ProtectedRoute>} />
-          <Route path="/marketing/proformas/new" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.CEO]}><ProformaWizardPage /></ProtectedRoute>} />
-          <Route path="/marketing/proformas/:id" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.CEO]}><ProformaDetailPage /></ProtectedRoute>} />
+          <Route path="/marketing/proformas" element={<ProtectedRoute permission="service.read"><ProformaListPage /></ProtectedRoute>} />
+          <Route path="/marketing/proformas/new" element={<ProtectedRoute permission="service.read"><ProformaWizardPage /></ProtectedRoute>} />
+          <Route path="/marketing/proformas/:id/edit" element={<ProtectedRoute permission="service.read"><ProformaWizardPage /></ProtectedRoute>} />
+          <Route path="/marketing/proformas/:id" element={<ProtectedRoute permission="service.read"><ProformaDetailPage /></ProtectedRoute>} />
 
           {/* Sales & CRM: open to anyone holding crm.read (role default or module grant) */}
           <Route path="/crm" element={<Navigate to="/crm/today" replace />} />
@@ -174,7 +181,23 @@ function AppLayout() {
           <Route path="/crm/deals/:id" element={<ProtectedRoute permission="crm.read"><CrmDealPage /></ProtectedRoute>} />
           <Route path="/crm/clients" element={<ProtectedRoute permission="crm.read"><CrmClientsPage /></ProtectedRoute>} />
           <Route path="/crm/clients/:id" element={<ProtectedRoute permission="crm.read"><CrmClientPage /></ProtectedRoute>} />
-          <Route path="/crm/insights" element={<ProtectedRoute permission="crm.read"><CrmInsightsPage /></ProtectedRoute>} />
+          <Route path="/crm/care" element={<ProtectedRoute permission="crm.read"><CrmClientsPage /></ProtectedRoute>} />
+          <Route path="/crm/activities" element={<ProtectedRoute permission="crm.read"><CrmActivitiesPage /></ProtectedRoute>} />
+          <Route path="/crm/history" element={<ProtectedRoute permission="crm.read"><CrmHistoryPage /></ProtectedRoute>} />
+          <Route path="/crm/surveys" element={<ProtectedRoute permission="crm.read"><CrmSurveysPage /></ProtectedRoute>} />
+          <Route path="/crm/surveys/:id" element={<ProtectedRoute permission="crm.read"><CrmSurveyPage /></ProtectedRoute>} />
+          <Route path="/crm/tenders" element={<ProtectedRoute permission="crm.read"><CrmTendersPage /></ProtectedRoute>} />
+          <Route path="/crm/tenders/:id" element={<ProtectedRoute permission="crm.read"><CrmTenderPage /></ProtectedRoute>} />
+          {/* These pages take any one of several rights: see config/access.ts */}
+          <Route path="/crm/contracts" element={<ProtectedRoute roles={Object.values(UserRole)}><CrmContractsPage /></ProtectedRoute>} />
+          <Route path="/crm/contracts/:id" element={<ProtectedRoute roles={Object.values(UserRole)}><CrmContractPage /></ProtectedRoute>} />
+          <Route path="/crm/email" element={<ProtectedRoute roles={Object.values(UserRole)}><CrmEmailPage /></ProtectedRoute>} />
+          <Route path="/crm/email/campaigns/:id" element={<ProtectedRoute roles={Object.values(UserRole)}><CrmCampaignPage /></ProtectedRoute>} />
+          <Route path="/crm/handovers" element={<ProtectedRoute permission="crm.handover"><CrmHandoversPage /></ProtectedRoute>} />
+          <Route path="/crm/handovers/:id" element={<ProtectedRoute permission="crm.handover"><CrmHandoverPage /></ProtectedRoute>} />
+          <Route path="/crm/reports" element={<ProtectedRoute permission="crm.report"><CrmReportsPage /></ProtectedRoute>} />
+          <Route path="/crm/reports/:key" element={<ProtectedRoute permission="crm.report"><CrmReportPage /></ProtectedRoute>} />
+          <Route path="/crm/insights" element={<Navigate to="/crm/reports?tab=charts" replace />} />
           <Route path="/crm/settings" element={<ProtectedRoute permission="crm.settings"><CrmSettingsPage /></ProtectedRoute>} />
 
           <Route path="*" element={<Navigate to="/" />} />

@@ -17,6 +17,8 @@ import {
   ProcurementIcon,
   MarketingIcon,
   AssistantIcon,
+  ControlTowerIcon,
+  SignNoteIcon,
 } from '../components/ModuleIcons';
 import { UserRole } from '../types';
 import type React from 'react';
@@ -132,6 +134,7 @@ export const MODULE_GROUPS: ModuleGroup[] = [
       { label: 'Rotations', route: '/rotations', icon: OperationsIcon, labelKey: 'navRotations' },
       // Fleet is an independent module — removed from the Operations menu.
       // { label: 'Fleet', route: '/fleet', icon: FleetIcon, labelKey: 'navFleet' },
+      { label: 'From Sales', route: '/crm/handovers', icon: SignNoteIcon, labelKey: 'crmHandovers', roles: Object.values(UserRole) },
     ],
     roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.OPERATIONS, UserRole.CEO],
   },
@@ -191,6 +194,8 @@ export const MODULE_GROUPS: ModuleGroup[] = [
       { label: 'Companies', route: '/marketing/companies', icon: CompanyIcon },
       { label: 'Service Roles', route: '/marketing/roles', icon: MarketingIcon },
       { label: 'Proformas', route: '/marketing/proformas', icon: ReportsIcon },
+      // The way back for sales people: proformas belong to both modules.
+      { label: 'Sales & CRM', route: '/crm/today', icon: CRMIcon, labelKey: 'moduleCrm', roles: Object.values(UserRole) },
     ],
     // Nav follows role defaults for SERVICE_READ (SUPER_ADMIN). Other roles see
     // the tab only after an explicit 'marketing' module grant is reflected via
@@ -207,10 +212,17 @@ export const MODULE_GROUPS: ModuleGroup[] = [
     borderColor: 'border-blue-200 dark:border-navy-700',
     navBg: 'bg-surface border-b border-line',
     subFeatures: [
-      { label: 'Today', route: '/crm/today', icon: AssistantIcon, labelKey: 'crmToday' },
-      { label: 'Pipeline', route: '/crm/pipeline', icon: CRMIcon, labelKey: 'crmPipeline' },
+      { label: 'Dashboard', route: '/crm/today', icon: ControlTowerIcon, labelKey: 'crmToday' },
       { label: 'Clients', route: '/crm/clients', icon: CompanyIcon, labelKey: 'crmClients' },
-      { label: 'Insights', route: '/crm/insights', icon: ReportsIcon, labelKey: 'crmInsights' },
+      { label: 'Pipeline', route: '/crm/pipeline', icon: CRMIcon, labelKey: 'crmPipeline' },
+      { label: 'Follow-ups', route: '/crm/activities', icon: AttendanceIcon, labelKey: 'crmFollowUps' },
+      { label: 'Site surveys', route: '/crm/surveys', icon: SitesIcon, labelKey: 'crmSurveys' },
+      { label: 'Proformas', route: '/marketing/proformas', icon: SignNoteIcon, labelKey: 'crmProformas' },
+      { label: 'Tenders', route: '/crm/tenders', icon: ProcurementIcon, labelKey: 'crmTenders' },
+      { label: 'Agreements', route: '/crm/contracts', icon: SopLibraryIcon, labelKey: 'crmContracts' },
+      { label: 'Email', route: '/crm/email', icon: MarketingIcon, labelKey: 'crmEmail' },
+      { label: 'History', route: '/crm/history', icon: AssistantIcon, labelKey: 'crmHistory' },
+      { label: 'Reports', route: '/crm/reports', icon: ReportsIcon, labelKey: 'crmReports' },
       { label: 'Settings', route: '/crm/settings', icon: SettingsIcon, labelKey: 'navSettings' },
     ],
     // Access follows the crm.read permission, so any role with the module grant gets in.
@@ -474,7 +486,7 @@ export const MODULES: ModuleDef[] = [
   {
     id: 'crm',
     label: 'Sales & CRM',
-    subtitle: 'Leads, opportunities, customer relationships.',
+    subtitle: 'Clients, deals, tenders, agreements and renewals.',
     labelKey: 'moduleCrm',
     subtitleKey: 'moduleCrmSub',
     route: '/crm/today',
@@ -588,6 +600,7 @@ const ROUTE_OVERRIDES: { pattern: RegExp; groupId: string }[] = [
   { pattern: /^\/sop(\/.*)?$/, groupId: 'admin' },
   { pattern: /^\/purchase(\/.*)?$/, groupId: 'procurement' },
   { pattern: /^\/marketing(\/.*)?$/, groupId: 'marketing' },
+  { pattern: /^\/crm\/handovers(\/.*)?$/, groupId: 'ops' },
   { pattern: /^\/crm(\/.*)?$/, groupId: 'crm' },
 ];
  
