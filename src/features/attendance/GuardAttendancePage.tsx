@@ -161,6 +161,7 @@ export default function GuardAttendancePage() {
   const [sheetLoading, setSheetLoading] = useState(false);
   const [sheetSaving, setSheetSaving] = useState(false);
   const [sheetRowErrors, setSheetRowErrors] = useState<Record<string, string>>({});
+  const [removalRows, setRemovalRows] = useState<MonthlySheetRow[]>([]);
   const [sheetOnly, setSheetOnly] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
 
@@ -410,10 +411,12 @@ export default function GuardAttendancePage() {
 
   const sheetDirty = Object.values(sheetDrafts).some((d) => d.touched);
 
-  const saveMonthlySheet = async () => {
+  /** Rows whose saved hours were emptied are removed, but only after a clear yes. */
+  const saveMonthlySheet = async (removalConfirmed = false) => {
     if (!sheet) return;
     const errors: Record<string, string> = {};
-    const entries: { guardId: string; siteId: string; normalHours: number; sundayHours: number; otHours: number; notes?: string }[] = [];
+    const emptied: MonthlySheetRow[] = [];
+    const entries: { guardId: string; siteId: string; normalHours: number; sundayHours: number; otHours: number; notes?: string; remove?: boolean }[] = [];
     for (const row of sheet.rows) {
       const key = rowKey(row.guard._id, row.site._id);
       const draft = sheetDrafts[key];
@@ -437,7 +440,15 @@ export default function GuardAttendancePage() {
         (existing.otHours || 0) === ot &&
         (draft.notes || '') === (existing.notes || '');
       if (unchanged) continue;
-      if (normal + sunday + ot <= 0) { errors[key] = t('attendanceEnterAtLeastOneSection'); continue; }
+      if (normal + sunday + ot <= 0) {
+        if (existing) {
+          emptied.push(row);
+          entries.push({ guardId: row.guard._id, siteId: row.site._id, normalHours: 0, sundayHours: 0, otHours: 0, remove: true });
+        } else if (draft.notes.trim()) {
+          errors[key] = t('attendanceEnterAtLeastOneSection');
+        } // else typed by mistake and cleared again before saving: nothing to save
+        continue;
+      }
       entries.push({ guardId: row.guard._id, siteId: row.site._id, normalHours: normal, sundayHours: sunday, otHours: ot, notes: draft.notes || undefined });
     }
     setSheetRowErrors(errors);
@@ -446,6 +457,7 @@ export default function GuardAttendancePage() {
       return;
     }
     if (entries.length === 0) { setError(t('attendanceNoMonthlyChanges')); return; }
+    if (emptied.length > 0 && !removalConfirmed) { setError(null); setRemovalRows(emptied); return; }
 
     setSheetSaving(true);
     setError(null);
@@ -454,18 +466,23 @@ export default function GuardAttendancePage() {
       const res = await api.post('/attendance/monthly-sheet', { year, month, entries });
       const failed: { guardId: string; siteId?: string; message: string }[] = res.data.data?.failed || [];
       const savedCount: number = (res.data.data?.saved || []).length;
+      const removedCount: number = (res.data.data?.removed || []).length;
+      const done = [
+        savedCount > 0 ? t('attendanceSavedMonthly', { count: String(savedCount), period: periodLabel }) : '',
+        removedCount > 0 ? t('attendanceRemovedMonthly', { count: String(removedCount), period: periodLabel }) : '',
+      ].filter(Boolean).join(' ');
       if (failed.length > 0) {
         const names = failed.map((f) => {
           const r = sheet.rows.find((x) => x.guard._id === f.guardId && x.site._id === f.siteId);
           const name = r ? fullName(r.guard) : f.guardId;
           return `${name}: ${f.message}`;
         });
-        setError(t('attendanceSavedWithRejected', { saved: String(savedCount), rejected: String(failed.length), detail: names.join(' | ') }));
+        setError(t('attendanceSavedWithRejected', { saved: String(savedCount + removedCount), rejected: String(failed.length), detail: names.join(' | ') }));
       } else {
-        setNotice(t('attendanceSavedMonthly', { count: String(savedCount), period: periodLabel }));
+        setNotice(done);
       }
-      const feedback = failed.length > 0 ? null : t('attendanceSavedMonthly', { count: String(savedCount), period: periodLabel });
-      const saveError = failed.length > 0 ? t('attendanceSavedWithRejected', { saved: String(savedCount), rejected: String(failed.length), detail: failed.map(f => f.message).join(' | ') }) : null;
+      const feedback = failed.length > 0 ? null : done;
+      const saveError = failed.length > 0 ? t('attendanceSavedWithRejected', { saved: String(savedCount + removedCount), rejected: String(failed.length), detail: failed.map(f => f.message).join(' | ') }) : null;
       await loadSheet();
       setNotice(feedback);
       setError(saveError);
@@ -473,6 +490,7 @@ export default function GuardAttendancePage() {
       setError(errMsg(e, t('attendanceFailedSave')));
     } finally {
       setSheetSaving(false);
+      setRemovalRows([]);
     }
   };
 
@@ -1299,7 +1317,7 @@ export default function GuardAttendancePage() {
                   {t(changedGuards === 1 ? 'attendanceGuardChanged' : 'attendanceGuardsChanged', { count: String(changedGuards) })}
                 </span>
               )}
-              {canMonthly && <Button onClick={saveMonthlySheet} disabled={sheetSaving || !sheetDirty}>
+              {canMonthly && <Button onClick={() => void saveMonthlySheet()} disabled={sheetSaving || !sheetDirty}>
                 {sheetSaving ? t('attendanceSaving') : t('attendanceSaveMonthlyHours')}
               </Button>}
             </div>
@@ -1472,6 +1490,29 @@ export default function GuardAttendancePage() {
         siteId={siteFilter || undefined}
         periodLabel={periodLabel}
       />
+
+      <Modal open={removalRows.length > 0} onClose={() => { if (!sheetSaving) setRemovalRows([]); }} title={t('attendanceRemoveHoursTitle')}>
+        <div className="space-y-4">
+          <p className="text-sm text-muted">{t('attendanceRemoveHoursBody', { period: periodLabel })}</p>
+          <ul className="max-h-64 space-y-2 overflow-y-auto text-sm text-ink">
+            {removalRows.map((row) => (
+              <li key={rowKey(row.guard._id, row.site._id)}>
+                <b>{row.guard.employeeCode} {fullName(row.guard)}</b> · {row.site.siteName}
+                <span className="block text-xs text-muted">
+                  {HOURS_SECTIONS.filter((s) => row.sheet?.[s.key]).map((s) => `${t(s.labelKey)} ${row.sheet?.[s.key]}`).join(' · ')}
+                </span>
+                {row.daily && <span className="block text-xs text-warning-text">{t('attendanceRemoveHoursDaily', { hours: String(row.daily.totalHours) })}</span>}
+              </li>
+            ))}
+          </ul>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" disabled={sheetSaving} onClick={() => setRemovalRows([])}>{t('cancel')}</Button>
+            <Button variant="danger" disabled={sheetSaving} onClick={() => void saveMonthlySheet(true)}>
+              {sheetSaving ? t('attendanceSaving') : t('attendanceRemoveHoursConfirm')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal open={!!voidTarget} onClose={() => { setVoidTarget(null); setVoidReason(''); }} title={t('attendanceVoidEntryTitle')}>
         <div className="space-y-4">

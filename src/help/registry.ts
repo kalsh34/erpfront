@@ -652,6 +652,7 @@ const GUIDES: PageGuide[] = [
     steps: [{ title: 'The three tabs', items: [
       { text: 'Daily Entry: pick a site and date, see the roster, and enter each guard\u2019s hours; today/yesterday shortcuts preselect dates.' },
       { text: 'Monthly Hours: one sheet per guard and month with Normal, Sunday and OT hours. A guard who is not primary at that site enters Sunday/OT hours only — the normal input is locked for that row. Slide saves all sheets at once.' },
+      { text: 'Hours on the wrong guard: in Monthly Hours empty all three boxes of that row, press Save monthly hours and confirm. The history keeps what was removed.' },
       { text: 'Monthly Totals: read-only comparison of monthly sheets vs daily records plus payroll readiness and issue counts.' },
     ]}],
     problems: { title: 'Common mistakes', items: [

@@ -1424,6 +1424,11 @@ const en = {
   attendanceSavedWithRejected: '{saved} saved, {rejected} rejected — {detail}',
   attendanceSavedDaily: '{count} guard(s) saved for {date}.',
   attendanceSavedMonthly: '{count} monthly sheet(s) saved for {period}.',
+  attendanceRemovedMonthly: 'Hours removed for {period}: {count}.',
+  attendanceRemoveHoursTitle: 'Remove these saved hours?',
+  attendanceRemoveHoursBody: 'You emptied these rows for {period}. Payroll will no longer count their hours.',
+  attendanceRemoveHoursDaily: '{hours}h from the daily records will count instead.',
+  attendanceRemoveHoursConfirm: 'Yes, remove',
   attendanceVoidedNotice: 'Entry voided — hours removed from the period total.',
 
   /* ---- Organization & Operations additions ---- */
@@ -3469,6 +3474,11 @@ const am: Record<DictKey, string> = {
   attendanceSavedWithRejected: '{saved} ተቀምጧል፣ {rejected} ውድቅ ተደርጓል — {detail}',
   attendanceSavedDaily: 'ለ{date} {count} የጥበቃ ሠራተኛ ተቀምጧል።',
   attendanceSavedMonthly: 'ለ{period} {count} ወርሃዊ ገለጻ ተቀምጧል።',
+  attendanceRemovedMonthly: 'ለ{period} የተሰረዙ ሰዓቶች፦ {count}።',
+  attendanceRemoveHoursTitle: 'እነዚህ የተቀመጡ ሰዓቶች ይሰረዙ?',
+  attendanceRemoveHoursBody: 'የ{period} እነዚህን ረድፎች ባዶ አድርገዋል። ደመወዝ ሰዓታቸውን ከእንግዲህ አይቆጥርም።',
+  attendanceRemoveHoursDaily: 'በምትኩ ከዕለታዊ መዝገቦች {hours} ሰዓት ይቆጠራል።',
+  attendanceRemoveHoursConfirm: 'አዎ፣ ሰርዝ',
   attendanceVoidedNotice: 'መዝገቡ ተሰርዟል — ሰዓቱ ከወቅቱ ጠቅላላ ወጥቷል።',
 
   /* ---- Organization & Operations additions ---- */
