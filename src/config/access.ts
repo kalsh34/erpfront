@@ -16,6 +16,7 @@ export interface AccessUser {
  */
 const PAGES: { at: RegExp; needs: string[]; module: string }[] = [
   { at: /^\/employees\/new/, needs: ['employee.create'], module: 'hr' },
+  { at: /^\/employees\/import/, needs: ['employee.import'], module: 'hr' },
   { at: /^\/employees\/[^/]+\/edit/, needs: ['employee.update'], module: 'hr' },
   { at: /^\/employees\/[^/]+\/guarantor/, needs: ['guarantor.read'], module: 'hr' },
   { at: /^\/employees/, needs: ['employee.read'], module: 'hr' },

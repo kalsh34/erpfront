@@ -6,6 +6,7 @@ const ROUTE_PATTERNS: { pattern: RegExp; guideId: string }[] = [
   { pattern: /^\/login$/, guideId: 'login' },
   { pattern: /^\/$/, guideId: 'dashboard' },
   { pattern: /^\/employees\/new$/, guideId: 'employee-form' },
+  { pattern: /^\/employees\/import$/, guideId: 'staff-import' },
   { pattern: /^\/employees\/[^/]+\/edit$/, guideId: 'employee-form' },
   { pattern: /^\/employees\/[^/]+\/guarantor$/, guideId: 'guarantor' },
   { pattern: /^\/employees$/, guideId: 'employees' },
@@ -230,12 +231,45 @@ const GUIDES: PageGuide[] = [
       { label: 'Deactivate / Delete', does: 'Removes the employee record after a typed confirmation. This cannot be undone.', impact: 'irreversible', requiresPermission: 'employee.delete' },
       { label: 'Change Status', does: 'Moves the employee between ACTIVE / INACTIVE / ON_LEAVE / TERMINATED with a mandatory reason and audit entry.' },
       { label: 'Export CSV', does: 'Downloads the filtered directory as a CSV file — no server change.' },
+      { label: 'Import staff', does: 'Opens the page that adds many office staff from a spreadsheet, with their contracts.', requiresPermission: 'employee.import' },
+      { label: 'Import guards', does: 'Adds guards from a guard list, with their site. Never use it for office staff.', requiresPermission: 'employee.import' },
     ],
     next: [
       { label: 'Contract page', route: '/contracts', note: 'Open from the Contract tab for a selected employee.' },
       { label: 'Departments & Positions', route: '/departments' },
     ],
     roles: ADMIN_ROLES,
+  },
+  {
+    id: 'staff-import',
+    module: 'HR & People',
+    title: 'Import office staff',
+    purpose: 'Add many office staff at once from a spreadsheet, each with a contract. Nobody is added until you confirm, and nobody already in the system is changed.',
+    prerequisites: [
+      'Your account may import from Excel. Salaries, bank accounts and guarantors are only read if your account may enter those by hand.',
+      'A sheet with at least a Full name column. “Download an empty list” gives you one with every column and an explanation.',
+    ],
+    steps: [{ title: 'Adding staff', items: [
+      { text: 'Choose the file and the calendar its dates are written in, then check the list.' },
+      { text: 'If the page asks for a start date, a bank or the kind of transport money, answer it for the rows that do not say.' },
+      { text: 'Look at the start date and the pay of every person. New people are ticked for you.' },
+      { text: 'Rows marked “Please check” are not ticked. Read the remark, and tick the row if it is right.' },
+      { text: 'Press Add, read the summary and confirm. People without a code get the next free VS- code.' },
+    ]}],
+    problems: { title: 'Common mistakes', items: [
+      { text: 'Uploading a guard list here: everybody in it would become office staff. Use Import guards for guards.' },
+      { text: 'Leaving out the basic salary: the person is added without a contract and staff payroll does not pay them.' },
+      { text: 'Choosing the wrong calendar: the start dates in the list would be about eight years off.' },
+    ]},
+    actions: [
+      { label: 'Check the list', does: 'Reads the file and shows the result. Saves nothing.' },
+      { label: 'Add staff', does: 'Adds the ticked people with their contract, bank account and a guarantor still to be verified. The history records who did it.', impact: 'statutory', requiresPermission: 'employee.import' },
+    ],
+    next: [
+      { label: 'Employees', route: '/employees', note: 'Verify the guarantors so the staff become active.' },
+      { label: 'Staff Payroll', route: '/staff-payroll', note: 'Calculate the month again to include them.' },
+    ],
+    roles: [UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN],
   },
   {
     id: 'employee-form',

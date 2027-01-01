@@ -10,6 +10,7 @@ import DashboardPage from './features/dashboard/DashboardPage';
 import EmployeeList from './features/employees/EmployeeList';
 import CandidatesPage from './features/candidates/CandidatesPage';
 import EmployeeForm from './features/employees/EmployeeForm';
+import StaffImportPage from './features/employees/StaffImportPage';
 import { SiteList } from './features/sites/SiteList';
 import SiteDetail from './features/sites/SiteDetail';
 import CompanyList from './features/companies/CompanyList';
@@ -106,6 +107,7 @@ function AppLayout() {
           <Route path="/employees" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.CEO]}><EmployeeList /></ProtectedRoute>} />
           <Route path="/candidates" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.OPERATIONS, UserRole.CEO]}><CandidatesPage /></ProtectedRoute>} />
           <Route path="/employees/new" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN]}><EmployeeForm /></ProtectedRoute>} />
+          <Route path="/employees/import" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN]}><StaffImportPage /></ProtectedRoute>} />
           <Route path="/employees/:id/edit" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN]}><EmployeeForm /></ProtectedRoute>} />
           <Route path="/employees/:id/guarantor" element={<ProtectedRoute roles={[UserRole.SUPER_ADMIN, UserRole.SYSTEM_ADMIN, UserRole.HR_ADMIN, UserRole.CEO]}><GuarantorPage /></ProtectedRoute>} />
 

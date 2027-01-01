@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';import api, { getApiBaseUrl } from '../../lib/api';
 import { downloadReport } from '../payroll-shared/export';
 import { fullName } from '../../lib/personName';
-import { useCan } from '../../stores/authStore';
+import { useAuthStore, useCan } from '../../stores/authStore';
+import { mayOpen } from '../../config/access';
 import ContractList from '../contracts/ContractList';
 import EmployeeFormModal from './EmployeeFormModal';
 import GuardImportModal from '../guards/GuardImportModal';
@@ -137,6 +138,7 @@ const TAB_NEEDS = ['employee.read', 'guarantor.read', 'contract.read', 'performa
 export default function EmployeeList() {
   const t = useT();
   const may = useCan();
+  const user = useAuthStore((state) => state.user);
   const lang = useLang();
   const calendar = useUIStore((s) => s.calendar);
   const [searchParams] = useSearchParams();
@@ -539,12 +541,20 @@ export default function EmployeeList() {
           <span>{t('duplicateFindButton')}</span>
         </button>
 
+        {mayOpen(user, '/employees/import', ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'HR_ADMIN']) && <Link
+          to="/employees/import"
+          className="h-10 px-4 flex items-center gap-2 rounded-lg border border-info-line bg-info-subtle text-info-text text-sm font-semibold hover:opacity-90 transition-opacity shadow-sm"
+        >
+          <FileSpreadsheet className="w-4 h-4" />
+          <span>{lang === 'am' ? 'የቢሮ ሰራተኞች አስገባ' : 'Import staff'}</span>
+        </Link>}
+
         {may('employee.import', 'guard.register') && <button
           onClick={() => setShowImportModal(true)}
-          className="h-10 px-4 flex items-center gap-2 rounded-lg border border-primary-500/30 bg-primary-50 dark:bg-primary-950/40 text-primary-700 dark:text-primary-300 text-sm font-semibold hover:bg-primary-100 dark:hover:bg-primary-900/50 transition-colors shadow-sm"
+          className="h-10 px-4 flex items-center gap-2 rounded-lg border border-info-line bg-info-subtle text-info-text text-sm font-semibold hover:opacity-90 transition-opacity shadow-sm"
         >
-          <FileSpreadsheet className="w-4 h-4 text-primary-600" />
-          <span>{lang === 'am' ? 'ከ Excel አስገባ' : 'Import Excel'}</span>
+          <FileSpreadsheet className="w-4 h-4" />
+          <span>{lang === 'am' ? 'ጠባቂዎች አስገባ' : 'Import guards'}</span>
         </button>}
 
         {may('employee.export') && <button
